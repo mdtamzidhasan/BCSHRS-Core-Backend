@@ -1,13 +1,13 @@
 import Constants from 'expo-constants';
 
 /**
- * The Laravel API root (…/api/v1). Set EXPO_PUBLIC_API_URL (e.g. in .env) to point the app at another server;
- * on a real phone this must be the computer's LAN address, never localhost.
+ * The ASP.NET Core API root (…/api, e.g. http://192.168.1.10:5223/api). Set EXPO_PUBLIC_API_URL (e.g. in .env) to point the app at
+ * another server; on a real phone this must be the computer's LAN address (or a tunnel URL), never localhost.
  */
 export const API_BASE_URL: string =
   process.env.EXPO_PUBLIC_API_URL ??
   (Constants.expoConfig?.extra?.apiUrl as string | undefined) ??
-  'http://192.168.25.49:8000/api/v1';
+  'http://192.168.25.49:5223/api';
 
 export const REQUEST_TIMEOUT_MS = 30_000;
 

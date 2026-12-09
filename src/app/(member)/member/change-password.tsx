@@ -16,7 +16,7 @@ export default function ChangePasswordScreen() {
       <Stack.Screen options={{ title: 'Change Password' }} />
       <Card outlined>
         <FormError error={form.mutation.error && !form.errors.field('old_password') && !form.errors.field('new_password') ? form.mutation.error : null} />
-        <TextField label="Current Password" password value={form.values.old_password} onChangeText={(text) => form.set('old_password', text)} error={form.errors.field('old_password')} />
+        <TextField label="Current Password" password value={form.values.old_password} onChangeText={(text) => form.set('old_password', text)} error={form.errors.field('old_password')} autoComplete="current-password" textContentType="password" />
         <TextField label="New Password" password value={form.values.new_password} onChangeText={(text) => form.set('new_password', text)} error={form.errors.field('new_password')} />
         <TextField label="Confirm New Password" password value={form.values.new_password_confirmation} onChangeText={(text) => form.set('new_password_confirmation', text)} />
         <AppText variant="caption" tone="muted">

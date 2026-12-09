@@ -1,6 +1,7 @@
 import type { Method } from 'axios';
 
 import { http, type ApiSuccess } from './client';
+import { adapt } from './dotnet';
 
 const FLOW_HEADER = 'X-Flow-Token';
 
@@ -12,6 +13,13 @@ const tokens = new Map<string, string>();
  * server returns in the response header. Unauthenticated (`skipAuth`); the global interceptors are untouched.
  */
 export async function flowRequest<T>(flow: string, method: Method, url: string, body?: unknown, params?: Record<string, unknown>): Promise<ApiSuccess<T>> {
+  // The ASP.NET Core API keeps no server-side flow: the adapter holds the challenge ids and answers in the screens' shape.
+  const adapted = await adapt(http, { method: method.toUpperCase() as 'GET' | 'POST', path: url, params, body });
+
+  if (adapted) {
+    return { success: true, message: adapted.message ?? null, data: adapted.data as T };
+  }
+
   const token = tokens.get(flow);
   const response = await http.request<ApiSuccess<T>>({
     method,

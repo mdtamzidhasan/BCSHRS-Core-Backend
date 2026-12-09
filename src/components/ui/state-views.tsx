@@ -9,7 +9,7 @@ import { Button } from './button';
 
 export function LoadingView({ label = 'Loading…' }: { label?: string }) {
   return (
-    <View style={styles.center}>
+    <View style={styles.center} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityLiveRegion="polite">
       <ActivityIndicator size="large" color={palette.primary} />
       <AppText tone="muted" style={styles.gap}>
         {label}
@@ -21,7 +21,7 @@ export function LoadingView({ label = 'Loading…' }: { label?: string }) {
 export function EmptyState({ title = 'Nothing here yet', message, icon = 'file-tray-outline' }: { title?: string; message?: string; icon?: keyof typeof Ionicons.glyphMap }) {
   return (
     <View style={styles.center}>
-      <Ionicons name={icon} size={44} color={palette.textMuted} />
+      <Ionicons name={icon} size={44} color={palette.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
       <AppText variant="subheading" style={styles.gap}>
         {title}
       </AppText>
@@ -40,8 +40,8 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   const denied = failure.status === 403;
 
   return (
-    <View style={styles.center}>
-      <Ionicons name={denied ? 'lock-closed-outline' : 'cloud-offline-outline'} size={44} color={palette.danger} />
+    <View style={styles.center} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+      <Ionicons name={denied ? 'lock-closed-outline' : 'cloud-offline-outline'} size={44} color={palette.danger} accessibilityElementsHidden importantForAccessibility="no" />
       <AppText variant="subheading" style={styles.gap}>
         {denied ? 'No permission' : failure.isNetwork ? 'No connection' : 'Something went wrong'}
       </AppText>
@@ -60,8 +60,8 @@ export function FormError({ error }: { error: unknown }) {
   }
 
   return (
-    <View style={styles.banner}>
-      <Ionicons name="alert-circle" size={18} color={palette.danger} />
+    <View style={styles.banner} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+      <Ionicons name="alert-circle" size={18} color={palette.danger} accessibilityElementsHidden importantForAccessibility="no" />
       <AppText tone="danger" style={styles.bannerText}>
         {toApiError(error).message}
       </AppText>

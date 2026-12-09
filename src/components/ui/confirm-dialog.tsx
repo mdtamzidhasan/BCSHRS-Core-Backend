@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { palette, radius, spacing } from '@/theme/tokens';
 
 import { AppText } from './app-text';
@@ -18,10 +19,14 @@ interface Props {
 
 /** Asks before a delete or any action that cannot be undone. */
 export function ConfirmDialog({ visible, title, message, confirmLabel = 'Confirm', destructive, loading, onConfirm, onCancel }: Props) {
+  const reduceMotion = useReduceMotion();
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel}>
-        <Pressable style={styles.dialog}>
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onCancel}>
+      <View style={styles.backdrop}>
+        {/* the dismiss area behind the dialog: a tap outside closes it; hidden from screen readers so the buttons stay reachable */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessible={false} importantForAccessibility="no" />
+        <View style={styles.dialog} accessibilityViewIsModal>
           <AppText variant="subheading">{title}</AppText>
           {message ? (
             <AppText tone="muted" style={styles.message}>
@@ -32,8 +37,8 @@ export function ConfirmDialog({ visible, title, message, confirmLabel = 'Confirm
             <Button title="Cancel" variant="secondary" block={false} onPress={onCancel} style={styles.action} />
             <Button title={confirmLabel} variant={destructive ? 'danger' : 'primary'} block={false} loading={loading} onPress={onConfirm} style={styles.action} />
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

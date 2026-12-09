@@ -27,7 +27,7 @@ export default function PayrollHistoryScreen() {
     { key: 'creationDate', title: 'CreationDate', width: 150, render: (row) => row.CreationDate },
     { key: 'payrollStatus', title: 'PayrollStatus', width: 130, render: (row) => row.PayrollStatus },
     { key: 'status', title: 'STATUS', width: 110, render: (row) => row.Status },
-    { key: 'action', title: '', width: 90, align: 'center', render: (row) => <Button title="Details" size="sm" variant="info" block={false} onPress={() => openDetails(row)} /> },
+    { key: 'action', title: '', width: 90, align: 'center', render: (row) => <Button title="Details" accessibilityLabel={`Details for payroll ${row.Month} ${row.CalYear}, SL ${row.Id}`} size="sm" variant="info" block={false} onPress={() => openDetails(row)} /> },
   ];
 
   return (

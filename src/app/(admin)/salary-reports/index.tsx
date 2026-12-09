@@ -14,6 +14,7 @@ import { TextField } from '@/components/ui/text-field';
 import { EmployeePickerModal } from '@/features/salary-sheet/components/employee-picker-modal';
 import type { ReportDefinition } from '@/features/salary-sheet/reports';
 import { useSalaryEntry } from '@/features/salary-sheet/use-salary-entry';
+import { useAnnounce } from '@/hooks/use-announce';
 import { spacing } from '@/theme/tokens';
 
 export default function SalaryReportsScreen() {
@@ -21,6 +22,8 @@ export default function SalaryReportsScreen() {
   const entry = useSalaryEntry();
   const [picking, setPicking] = useState(false);
   const { data, filters, set, missing } = entry;
+  // WCAG 4.1.3: the employee found (or not found) after leaving the code field is read out
+  useAnnounce(entry.lookupMessage || (entry.employee ? `${entry.employee.ename}${entry.employee.desig ? ` (${entry.employee.desig})` : ''}` : null));
 
   const run = (report: ReportDefinition) => {
     const params = entry.paramsFor(report);
@@ -49,13 +52,13 @@ export default function SalaryReportsScreen() {
                 hint="Needed only for Detailed Sheet-one Employee."
               />
               {entry.employee ? (
-                <AppText tone="primary" style={styles.found}>
+                <AppText tone="primary" style={styles.found} accessibilityLiveRegion="polite">
                   {entry.employee.ename}
                   {entry.employee.desig ? ` (${entry.employee.desig})` : ''}
                 </AppText>
               ) : null}
               {entry.lookupMessage ? (
-                <AppText tone="danger" style={styles.found}>
+                <AppText tone="danger" style={styles.found} accessibilityRole="alert" accessibilityLiveRegion="polite">
                   {entry.lookupMessage}
                 </AppText>
               ) : null}

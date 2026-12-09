@@ -4,9 +4,10 @@ import { API_BASE_URL, REQUEST_TIMEOUT_MS } from '@/lib/config';
 import { secureStorage } from '@/lib/secure-storage';
 import { useSession } from '@/store/session';
 
+import { adapt } from './dotnet';
 import { ApiError, toApiError } from './errors';
 
-/** The success envelope of the Laravel API. */
+/** The envelope the screens work with (built here from the plain JSON of the ASP.NET Core API). */
 export interface ApiSuccess<T> {
   success: true;
   message: string | null;
@@ -49,30 +50,66 @@ http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // ------------------------------------------------------------------ response: refresh on 401, normalise errors
 let refreshing: Promise<boolean> | null = null;
 
-/** One refresh at a time: concurrent 401s wait for the same renewal. */
-async function renewSession(): Promise<boolean> {
+/**
+ * Exchanges the refresh token for a new pair (POST {api}[/admin]/auth/refresh with {refreshToken}). Resolves with
+ * `persistent: false` — the ASP.NET Core API has no long-lived "stay signed in" session, so the argument is ignored — or
+ * with null when the exchange failed.
+ */
+async function exchangeRefreshToken(_persistent?: boolean): Promise<{ persistent: boolean } | null> {
   const { area, refreshToken } = useSession.getState();
 
   if (!area || !refreshToken) {
-    return false;
+    return null;
   }
 
   try {
-    const response = await axios.post<ApiSuccess<{ token: string; refresh_token: string }>>(
+    const response = await axios.post<{ accessToken: string; refreshToken: string }>(
       `${API_BASE_URL}${area === 'admin' ? '/admin' : ''}/auth/refresh`,
-      null,
-      { headers: { Accept: 'application/json', Authorization: `Bearer ${refreshToken}` }, timeout: REQUEST_TIMEOUT_MS },
+      { refreshToken },
+      { headers: { Accept: 'application/json' }, timeout: REQUEST_TIMEOUT_MS },
     );
 
-    const { token, refresh_token } = response.data.data;
+    const { accessToken, refreshToken: next } = response.data;
 
-    await secureStorage.saveTokens(token, refresh_token);
-    useSession.getState().setTokens(token, refresh_token);
+    await secureStorage.saveTokens(accessToken, next);
+    useSession.getState().setTokens(accessToken, next);
 
-    return true;
+    return { persistent: false };
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** One refresh at a time: concurrent 401s wait for the same renewal. */
+async function renewSession(): Promise<boolean> {
+  return (await exchangeRefreshToken()) !== null;
+}
+
+/**
+ * Turns the long-lived "stay signed in" session on or off on the server (the refresh token is exchanged, so it waits for
+ * any refresh already running). Resolves with whether the server session is now long-lived — false when the server does
+ * not offer it — or null when the request failed.
+ */
+export async function setPersistentSession(enabled: boolean): Promise<boolean | null> {
+  while (refreshing) {
+    await refreshing;
+  }
+
+  const outcome: { value: { persistent: boolean } | null } = { value: null };
+
+  refreshing = exchangeRefreshToken(enabled)
+    .then((result) => {
+      outcome.value = result;
+
+      return result !== null;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+
+  await refreshing;
+
+  return outcome.value === null ? null : outcome.value.persistent;
 }
 
 /** Ends the session everywhere: memory, secure storage, and (through the route guard) back to the login screen. */
@@ -116,27 +153,57 @@ http.interceptors.response.use(
 
 // ------------------------------------------------------------------ typed helpers (return the envelope)
 type Params = Record<string, unknown> | undefined;
+type UploadFile = { uri: string; name: string; type: string };
+
+/**
+ * The screens were written for the Laravel envelope ({success, message, data}). The ASP.NET Core API answers plain JSON, so
+ * every call goes through `adapt` (src/api/dotnet.ts), which calls the matching .NET endpoint and hands back the data in the
+ * shape the screens expect. A path that has no adapter (a feature the .NET API does not have yet) is sent as it is.
+ */
+function envelope<T>(data: unknown, message?: string | null): ApiSuccess<T> {
+  const said = message ?? (typeof data === 'object' && data !== null && 'message' in data && typeof (data as { message: unknown }).message === 'string' ? (data as { message: string }).message : null);
+
+  return { success: true, message: said, data: data as T };
+}
+
+async function call<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, params: Params, body: unknown, config?: AxiosRequestConfig): Promise<ApiSuccess<T>> {
+  const adapted = await adapt(http, { method, path: url, params, body });
+
+  if (adapted) {
+    return envelope<T>(adapted.data, adapted.message);
+  }
+
+  const response = await http.request({ method, url, params: method === 'GET' ? params : undefined, data: body, ...config });
+
+  return envelope<T>(response.data);
+}
 
 export const api = {
   async get<T>(url: string, params?: Params, config?: AxiosRequestConfig): Promise<ApiSuccess<T>> {
-    return (await http.get<ApiSuccess<T>>(url, { params, ...config })).data;
+    return call<T>('GET', url, params, undefined, config);
   },
   async post<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<ApiSuccess<T>> {
-    return (await http.post<ApiSuccess<T>>(url, body, config)).data;
+    return call<T>('POST', url, undefined, body, config);
   },
   async put<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<ApiSuccess<T>> {
-    return (await http.put<ApiSuccess<T>>(url, body, config)).data;
+    return call<T>('PUT', url, undefined, body, config);
   },
   async delete<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<ApiSuccess<T>> {
-    return (await http.delete<ApiSuccess<T>>(url, { data: body, ...config })).data;
+    return call<T>('DELETE', url, undefined, body, config);
   },
   /** Multipart upload; `file` is a picked document or image. */
   async upload<T>(
     url: string,
-    file: { uri: string; name: string; type: string },
+    file: UploadFile,
     fields: Record<string, string | number | boolean | undefined> = {},
     fileField = 'file',
   ): Promise<ApiSuccess<T>> {
+    const adapted = await adapt(http, { method: 'POST', path: url, file, fields, fileField });
+
+    if (adapted) {
+      return envelope<T>(adapted.data, adapted.message);
+    }
+
     const form = new FormData();
     form.append(fileField, { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
 
@@ -146,7 +213,7 @@ export const api = {
       }
     }
 
-    return (await http.post<ApiSuccess<T>>(url, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+    return envelope<T>((await http.post(url, form, { headers: { 'Content-Type': 'multipart/form-data' } })).data);
   },
 };
 

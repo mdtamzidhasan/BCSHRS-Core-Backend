@@ -7,6 +7,8 @@ import type { Option } from './select-field';
 
 interface Props<T extends string | number> {
   label?: string;
+  /** Screen-reader name of the group when no visible `label` is shown (WCAG 1.3.1 / 4.1.2). */
+  accessibilityLabel?: string;
   value: T | null | undefined;
   options: Option<T>[];
   onChange: (value: T) => void;
@@ -14,11 +16,11 @@ interface Props<T extends string | number> {
 }
 
 /** Radio buttons that wrap onto as many rows as needed (Single Employee / All Employee / Department …). */
-export function RadioGroup<T extends string | number>({ label, value, options, onChange, error }: Props<T>) {
+export function RadioGroup<T extends string | number>({ label, accessibilityLabel, value, options, onChange, error }: Props<T>) {
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel={label ?? accessibilityLabel}>
       {label ? (
-        <AppText variant="label" style={styles.label}>
+        <AppText variant="label" style={styles.label} accessibilityElementsHidden importantForAccessibility="no">
           {label}
         </AppText>
       ) : null}
@@ -30,6 +32,7 @@ export function RadioGroup<T extends string | number>({ label, value, options, o
             <Pressable
               key={String(option.value)}
               accessibilityRole="radio"
+              accessibilityLabel={option.label}
               accessibilityState={{ selected }}
               onPress={() => onChange(option.value)}
               style={styles.option}>
@@ -40,7 +43,7 @@ export function RadioGroup<T extends string | number>({ label, value, options, o
         })}
       </View>
       {error ? (
-        <AppText variant="caption" tone="danger">
+        <AppText variant="caption" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
           {error}
         </AppText>
       ) : null}
@@ -52,7 +55,7 @@ const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.md },
   label: { marginBottom: spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.sm },
-  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48 },
   circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: palette.textMuted, alignItems: 'center', justifyContent: 'center' },
   circleSelected: { borderColor: palette.accent },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.accent },

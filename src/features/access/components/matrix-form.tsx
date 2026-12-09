@@ -37,14 +37,16 @@ export function MatrixForm({ items, columns, initial, saving, onSave, saveLabel 
     <>
       {items.map((item) => (
         <Card key={item.id}>
-          <AppText weight="bold">{item.title}</AppText>
+          <AppText weight="bold" accessibilityRole="header">
+            {item.title}
+          </AppText>
           {item.subtitle ? (
             <AppText variant="caption" tone="muted">
               {item.subtitle}
             </AppText>
           ) : null}
           {columns.map((column) => (
-            <SwitchRow key={column.key} label={column.label} value={!!values[item.id]?.[column.key]} onChange={(value) => toggle(item.id, column.key, value)} />
+            <SwitchRow key={column.key} label={column.label} accessibilityLabel={`${item.title}, ${column.label}`} value={!!values[item.id]?.[column.key]} onChange={(value) => toggle(item.id, column.key, value)} />
           ))}
         </Card>
       ))}

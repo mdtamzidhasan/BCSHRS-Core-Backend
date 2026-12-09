@@ -42,6 +42,7 @@ export default function MoreTab() {
 
       <SectionHeader title="Account" />
       <ListRow title="Change Password" icon="key-outline" onPress={() => router.push('/change-password')} />
+      <ListRow title="Accessibility" icon="accessibility-outline" onPress={() => router.push('/accessibility')} />
       <BiometricSetting />
       <ListRow title={`Log out (${user?.username ?? ''})`} icon="log-out-outline" destructive onPress={() => void logout()} />
     </Screen>

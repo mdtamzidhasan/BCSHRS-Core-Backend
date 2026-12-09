@@ -1,23 +1,26 @@
 /** Design tokens taken from the BCSHRS admin design (teal brand, indigo accent, navy wordmark). */
 export const palette = {
   navy: '#1E3A8A',
-  primary: '#1B8E9B',
-  primaryDark: '#0F6670',
+  primary: '#157784',
+  primaryDark: '#0F5F6A',
   primarySoft: '#E3F3F4',
   primaryBorder: '#9CD2D6',
   tableHeader: '#0E5A4F',
   accent: '#4C4FD6',
   accentSoft: '#E8E9FB',
-  info: '#2B8FD8',
-  success: '#2E9E6B',
-  warning: '#E0A21A',
-  danger: '#D64545',
+  info: '#1F6FB5',
+  success: '#1F7A4D',
+  warning: '#8A5A00',
+  danger: '#C0352F',
   dangerSoft: '#FCEAEA',
   background: '#F5F5FA',
   surface: '#FFFFFF',
   text: '#1B1F2A',
-  textMuted: '#667085',
+  textMuted: '#586074',
   border: '#E3E5EC',
+  /** Border of an input, a select and a file box: at least 3:1 against the white surface (3.56) and the grey background (3.27)
+   * (WCAG 1.4.11; was #8B93A5 = 2.84 on background); `border` is only for decorative dividers. */
+  borderStrong: '#80889A',
   overlay: 'rgba(15, 23, 42, 0.45)',
   white: '#FFFFFF',
 } as const;

@@ -25,14 +25,15 @@ export function RecordCard({ title, subtitle, fields, actions, footerFacts }: Pr
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <AppText weight="medium" style={styles.headerText}>
+        <AppText weight="medium" style={styles.headerText} accessibilityRole="header">
           {title}
         </AppText>
         {subtitle ? <AppText weight="medium">{subtitle}</AppText> : null}
       </View>
       <View style={styles.body}>
         {fields.map((field) => (
-          <View key={field.label} style={styles.row}>
+          // a text-only row is read as one phrase ("Month: June"); a row with a control inside stays separate so the control can be reached
+          <View key={field.label} style={styles.row} accessible={typeof field.value === 'string' || typeof field.value === 'number'}>
             <AppText tone="muted" style={styles.rowLabel}>
               {field.label}:
             </AppText>

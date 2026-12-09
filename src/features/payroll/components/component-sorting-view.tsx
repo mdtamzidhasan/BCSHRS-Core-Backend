@@ -44,13 +44,13 @@ export function ComponentSortingView({ kind }: { kind: ComponentKind }) {
       key: 'sCode',
       title: 'Sub code',
       width: 120,
-      render: (row) => <CellInput value={state.valueOf(row).s_code} onChangeText={(text) => state.change(row.comp_code, { s_code: text })} />,
+      render: (row) => <CellInput label={`Sub code for ${row.comp_name}`} value={state.valueOf(row).s_code} onChangeText={(text) => state.change(row.comp_code, { s_code: text })} />,
     },
     {
       key: 'sl',
       title: 'SL',
       width: 90,
-      render: (row) => <CellInput value={state.valueOf(row).comp_sl} onChangeText={(text) => state.change(row.comp_code, { comp_sl: text })} keyboardType="number-pad" />,
+      render: (row) => <CellInput label={`SL for ${row.comp_name}`} value={state.valueOf(row).comp_sl} onChangeText={(text) => state.change(row.comp_code, { comp_sl: text })} keyboardType="number-pad" />,
     },
     {
       key: 'group',
@@ -59,7 +59,7 @@ export function ComponentSortingView({ kind }: { kind: ComponentKind }) {
       render: (row) => (
         // SelectField carries a bottom margin meant for forms; cancel it so the row keeps even padding
         <View style={styles.cancelMargin}>
-          <SelectField value={state.valueOf(row).group_id} options={groups} onChange={(group) => state.change(row.comp_code, { group_id: group })} placeholder="Select group" />
+          <SelectField accessibilityLabel={`Group for ${row.comp_name}`} value={state.valueOf(row).group_id} options={groups} onChange={(group) => state.change(row.comp_code, { group_id: group })} placeholder="Select group" />
         </View>
       ),
     },
@@ -87,7 +87,7 @@ export function ComponentSortingView({ kind }: { kind: ComponentKind }) {
         scrollEventThrottle={100}
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} tintColor={palette.primary} colors={[palette.primary]} />}
-        ListHeaderComponent={state.rows.length ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} /> : null}
+        ListHeaderComponent={state.rows.length ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} resultCount={rows.length} /> : null}
         ListEmptyComponent={mode === 'card' || !state.rows.length ? empty : null}
         ListFooterComponent={
           <>
@@ -118,9 +118,9 @@ export function ComponentSortingView({ kind }: { kind: ComponentKind }) {
   );
 }
 
-/** A compact input for a table cell. */
-function CellInput({ value, onChangeText, keyboardType }: { value: string; onChangeText: (text: string) => void; keyboardType?: 'number-pad' }) {
-  return <TextInput value={value} onChangeText={onChangeText} keyboardType={keyboardType} autoCapitalize="none" autoCorrect={false} style={styles.cellInput} />;
+/** A compact input for a table cell; `label` names it for a screen reader (the cell has no visible label). */
+function CellInput({ label, value, onChangeText, keyboardType }: { label: string; value: string; onChangeText: (text: string) => void; keyboardType?: 'number-pad' }) {
+  return <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} keyboardType={keyboardType} autoCapitalize="none" autoCorrect={false} style={styles.cellInput} />;
 }
 
 const styles = StyleSheet.create({
@@ -129,5 +129,6 @@ const styles = StyleSheet.create({
   form: { flex: 1 },
   footer: { marginTop: spacing.md },
   cancelMargin: { marginBottom: -spacing.md },
-  cellInput: { minHeight: 40, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: radius.sm, paddingHorizontal: spacing.sm, color: palette.text, fontSize: 14 },
+  /** 48 dp: the app rule for touch targets (was 40). */
+  cellInput: { minHeight: 48, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.borderStrong, borderRadius: radius.sm, paddingHorizontal: spacing.sm, color: palette.text, fontSize: 14 },
 });

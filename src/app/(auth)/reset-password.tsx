@@ -7,6 +7,7 @@ import { FormError, LoadingView } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
 import { FlowShell } from '@/features/auth-flows/components/flow-shell';
 import { useResetPassword } from '@/features/auth-flows/use-reset-password';
+import { useAnnounce } from '@/hooks/use-announce';
 import { spacing } from '@/theme/tokens';
 
 /** Reset password (params `area`, `id`): the new-password form, then the success state. */
@@ -15,11 +16,13 @@ export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<{ area?: string; id?: string }>();
   const area = params.area === 'admin' ? 'admin' : 'member';
   const reset = useResetPassword(area, params.id ?? '');
+  // WCAG 4.1.3: the success state and a bad reset link replace the form, so they are read out
+  useAnnounce(reset.done ? 'Your password has been changed successfully. You can now log in with your new password.' : reset.tokenError);
 
   if (reset.done) {
     return (
       <FlowShell title="Password changed">
-        <AppText tone="success" style={styles.gap}>
+        <AppText tone="success" style={styles.gap} accessibilityLiveRegion="polite">
           Your password has been changed successfully. You can now log in with your new password.
         </AppText>
         <Button title="Go to login" onPress={() => router.replace('/login')} />
@@ -33,7 +36,7 @@ export default function ResetPasswordScreen() {
       {reset.token.error ? <FormError error={reset.token.error} /> : null}
       {reset.tokenError ? (
         <>
-          <AppText tone="danger" style={styles.gap}>
+          <AppText tone="danger" style={styles.gap} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {reset.tokenError}
           </AppText>
           <Button title="Start again" variant="secondary" onPress={() => router.replace({ pathname: '/forgot-password', params: { area } })} />

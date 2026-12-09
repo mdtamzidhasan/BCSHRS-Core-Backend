@@ -24,7 +24,7 @@ export default function MemberPdfsScreen() {
                 key={`${pdf.pdf_url}-${index}`}
                 title={pdf.description}
                 fields={[{ label: 'Created Date', value: pdf.edited_date ?? '-' }]}
-                actions={<Button title="Open" icon="document-outline" size="sm" variant="info" block={false} onPress={() => openPdf(pdf.pdf_url)} />}
+                actions={<Button title="Open" icon="document-outline" size="sm" variant="info" block={false} onPress={() => openPdf(pdf.pdf_url, `${pdf.description}.pdf`)} />}
               />
             ))
           )

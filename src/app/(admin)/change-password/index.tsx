@@ -28,7 +28,7 @@ export default function AdminChangePassword() {
     <Screen>
       <Stack.Screen options={{ title: 'Change Password' }} />
       <Card>
-        <TextField label="Current Password" password value={current} onChangeText={setCurrent} error={errors.field('current_password')} autoCapitalize="none" />
+        <TextField label="Current Password" password value={current} onChangeText={setCurrent} error={errors.field('current_password')} autoCapitalize="none" autoComplete="current-password" textContentType="password" />
         <TextField
           label="New Password"
           password

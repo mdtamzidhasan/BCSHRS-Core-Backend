@@ -29,7 +29,7 @@ export function InstantMessageView({ im, filters }: { im: InstantMessageApi; fil
       <Card outlined>
         <SectionHeader title="Select Employee" />
         <View style={styles.gap}>
-          <RadioGroup value={im.audience} options={AUDIENCES} onChange={im.setAudience} />
+          <RadioGroup accessibilityLabel="Select employees by" value={im.audience} options={AUDIENCES} onChange={im.setAudience} />
           {im.audience === 3 ? <SelectField label="Dept" value={im.department || null} options={filters.departments.map((name) => ({ label: name, value: name }))} onChange={im.setDepartment} /> : null}
           {im.audience === 4 ? <SelectField label="Costcenter" value={im.costCenter || null} options={filters.costCenters.map((row) => ({ label: row.text, value: row.value }))} onChange={im.setCostCenter} /> : null}
           <FormError error={im.load.error} />
@@ -41,14 +41,14 @@ export function InstantMessageView({ im, filters }: { im: InstantMessageApi; fil
         <Card outlined>
           <SectionHeader title={`Employees (${im.selected.size} of ${im.employees.length} selected)`} />
           <View style={styles.gap}>
-            <TextField placeholder="Search code / name / designation / mobile" value={im.search} onChangeText={im.setSearch} autoCapitalize="none" />
+            <TextField accessibilityLabel="Search employees" placeholder="Search code / name / designation / mobile" value={im.search} onChangeText={im.setSearch} autoCapitalize="none" />
             <Button title={im.allSelected ? 'Clear Selection' : 'Select All'} size="sm" variant="secondary" block={false} onPress={im.toggleAll} />
             {shown.map((row) => {
               const on = im.selected.has(row.code);
 
               return (
                 <Pressable key={row.code} onPress={() => im.toggle(row.code)} style={[styles.row, on && styles.rowOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.textMuted} />
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
                   <View style={styles.rowText}>
                     <AppText weight="medium">
                       {row.code} - {row.ename}
@@ -84,7 +84,7 @@ export function InstantMessageView({ im, filters }: { im: InstantMessageApi; fil
 const styles = StyleSheet.create({
   stack: { gap: spacing.md },
   gap: { marginTop: spacing.md, gap: spacing.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: palette.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: palette.borderStrong },
   rowOn: { borderColor: palette.primaryBorder, backgroundColor: palette.primarySoft },
   rowText: { flex: 1 },
 });

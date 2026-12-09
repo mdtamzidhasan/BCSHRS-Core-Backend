@@ -44,7 +44,7 @@ export default function AdminHome() {
       {options ? (
         <>
           <Card>
-            <RadioGroup<ReportScope> value={filters.scope} options={[...SCOPES]} onChange={filters.changeScope} />
+            <RadioGroup<ReportScope> accessibilityLabel="Report for" value={filters.scope} options={[...SCOPES]} onChange={filters.changeScope} />
 
             {filters.scope === 1 ? <EmployeePicker code={filters.employeeCode} onSelect={filters.setEmployeeCode} /> : null}
             {filters.scope >= 3 ? (

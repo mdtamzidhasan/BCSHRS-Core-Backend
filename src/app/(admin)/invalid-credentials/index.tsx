@@ -9,11 +9,15 @@ import { RecordCard } from '@/components/ui/record-card';
 import { TextField } from '@/components/ui/text-field';
 import { PagedList } from '@/features/access/components/paged-list';
 import { useInvalidCredentials } from '@/features/access/use-audit';
+import { useAnnounce } from '@/hooks/use-announce';
 import { spacing } from '@/theme/tokens';
 
 export default function InvalidCredentialsScreen() {
   const report = useInvalidCredentials();
   const { draft } = report;
+  // WCAG 4.1.3: search errors and the result count are read out when they change
+  useAnnounce(report.searchErrors.length ? report.searchErrors.join(' ') : null);
+  useAnnounce(report.total !== null ? `${report.total} record(s)` : null);
 
   return (
     <>
@@ -29,7 +33,7 @@ export default function InvalidCredentialsScreen() {
             <TextField label="Date from (dd/mm/yyyy)" value={draft.date_from} onChangeText={(value) => report.setField('date_from', value)} placeholder="01/07/2024" keyboardType="numbers-and-punctuation" />
             <TextField label="Date to (dd/mm/yyyy)" value={draft.date_to} onChangeText={(value) => report.setField('date_to', value)} placeholder="31/07/2024" keyboardType="numbers-and-punctuation" />
             {report.searchErrors.map((message) => (
-              <AppText key={message} tone="danger" variant="caption">
+              <AppText key={message} tone="danger" variant="caption" accessibilityRole="alert" accessibilityLiveRegion="polite">
                 {message}
               </AppText>
             ))}
@@ -38,7 +42,7 @@ export default function InvalidCredentialsScreen() {
               <Button title="Reset" variant="secondary" block={false} onPress={report.reset} style={styles.action} />
             </View>
             {report.total !== null ? (
-              <AppText variant="caption" tone="muted">
+              <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
                 {report.total} record(s)
               </AppText>
             ) : null}

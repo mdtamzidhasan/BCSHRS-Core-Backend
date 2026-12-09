@@ -15,6 +15,6 @@ export const tabOptions = (title: string, icon: IconName, iconActive: IconName) 
 export const tabBarScreenOptions = {
   tabBarActiveTintColor: palette.primary,
   tabBarInactiveTintColor: palette.textMuted,
-  tabBarLabelStyle: { fontSize: 11 },
+  tabBarLabelStyle: { fontSize: 12 },
   tabBarStyle: { backgroundColor: palette.surface, borderTopColor: palette.border },
 } as const;

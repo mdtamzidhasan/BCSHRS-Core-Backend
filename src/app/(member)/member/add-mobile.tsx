@@ -17,7 +17,7 @@ export default function AddMobileScreen() {
       <Card outlined>
         <AppText tone="muted">{form.current.data ? `Current mobile number: ${form.current.data}` : 'No valid mobile number is registered yet.'}</AppText>
         <FormError error={form.mutation.error && !form.errors.field('mobile') ? form.mutation.error : null} />
-        <TextField label="Mobile Number" keyboardType="phone-pad" placeholder="01XXXXXXXXX" value={form.mobile} onChangeText={form.setMobile} error={form.errors.field('mobile')} />
+        <TextField label="Mobile Number" keyboardType="phone-pad" placeholder="01XXXXXXXXX" value={form.mobile} onChangeText={form.setMobile} error={form.errors.field('mobile')} autoComplete="tel" textContentType="telephoneNumber" />
         <Button title="Save" loading={form.mutation.isPending} disabled={form.mobile.trim() === ''} onPress={form.submit} />
       </Card>
     </Screen>

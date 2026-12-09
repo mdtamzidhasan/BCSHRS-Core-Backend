@@ -11,8 +11,14 @@ interface Props extends TextProps {
   weight?: 'regular' | 'medium' | 'bold';
 }
 
+/** The three heading variants are announced as headings (screen-reader users jump from heading to heading). */
+/** Text grows with the phone's font setting up to 200 % (WCAG 1.4.4); beyond that the fixed-size layouts would break. */
+export const MAX_FONT_SCALE = 2;
+
+const HEADINGS: ReadonlySet<Variant> = new Set(['title', 'heading', 'subheading']);
+
 export function AppText({ variant = 'body', tone = 'default', weight, style, ...rest }: Props) {
-  return <Text {...rest} style={[styles.base, variants[variant], tones[tone], weight && weights[weight], style]} />;
+  return <Text accessibilityRole={HEADINGS.has(variant) ? 'header' : undefined} maxFontSizeMultiplier={MAX_FONT_SCALE} {...rest} style={[styles.base, variants[variant], tones[tone], weight && weights[weight], style]} />;
 }
 
 const styles = StyleSheet.create({

@@ -37,7 +37,7 @@ export function MonthPicker({ label, value, onChange, error, yearsBack = 12 }: P
           <SelectField label={label} value={month} placeholder="Month" options={MONTHS.map((name, index) => ({ label: name, value: String(index + 1).padStart(2, '0') }))} onChange={(next) => update(year, next)} error={error} />
         </View>
         <View style={styles.year}>
-          <SelectField label=" " value={year} placeholder="Year" options={years.map((name) => ({ label: name, value: name }))} onChange={(next) => update(next, month)} />
+          <SelectField label=" " accessibilityLabel={`${label} year`} value={year} placeholder="Year" options={years.map((name) => ({ label: name, value: name }))} onChange={(next) => update(next, month)} />
         </View>
       </View>
     </View>

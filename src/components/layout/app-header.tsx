@@ -26,19 +26,20 @@ export function AppHeader({ title, back, suffix }: Props) {
 
   return (
     <View style={[styles.bar, { paddingTop: insets.top + spacing.sm }]}>
-      <Pressable accessibilityLabel={back ? 'Go back' : 'Open menu'} hitSlop={12} onPress={back ? () => router.back() : openMenu}>
+      <Pressable accessibilityRole="button" accessibilityLabel={back ? 'Go back' : 'Open menu'} hitSlop={12} onPress={back ? () => router.back() : openMenu}>
         <Ionicons name={back ? 'chevron-back' : 'menu'} size={26} color={palette.text} />
       </Pressable>
       <View style={styles.center}>
         {title ? (
-          <AppText variant="subheading" numberOfLines={1}>
+          // the title wraps instead of being cut off at large text sizes (WCAG 1.4.4)
+          <AppText variant="subheading">
             {title}
           </AppText>
         ) : (
           <BrandMark suffix={suffix} />
         )}
       </View>
-      <View style={styles.avatar} accessibilityLabel={`Signed in as ${user?.username ?? ''}`}>
+      <View style={styles.avatar} accessible accessibilityLabel={`Signed in as ${user?.username ?? ''}`}>
         <Ionicons name="person" size={16} color={palette.white} />
       </View>
     </View>

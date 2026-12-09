@@ -31,7 +31,7 @@ export function useInstantMessage() {
   const send = useMutation({
     mutationFn: () =>
       instantMessageApi.send(
-        employees.filter((row) => selected.has(row.code)).map((row) => ({ ename: row.ename, mobile: row.mobile, description: text })),
+        employees.filter((row) => selected.has(row.code)).map((row) => ({ code: row.code, ename: row.ename, mobile: row.mobile, description: text })),
       ),
     onSuccess: (message) => {
       toast.success(message);

@@ -16,6 +16,26 @@ export interface TableColumn<T> {
   render: (row: T) => React.ReactNode;
 }
 
+/**
+ * What a screen reader says for one row: "Column: value, Column: value" — the cells are plain text/numbers. Undefined when a cell holds a control (a button...),
+ * then the row is not grouped so the control can still be reached.
+ */
+function rowLabel<T>(columns: TableColumn<T>[], row: T): string | undefined {
+  const parts: string[] = [];
+
+  for (const column of columns) {
+    const value = column.render(row);
+
+    if (typeof value === 'string' || typeof value === 'number') {
+      parts.push(`${column.title}: ${value}`);
+    } else if (value !== null && value !== undefined && value !== false) {
+      return undefined;
+    }
+  }
+
+  return parts.join(', ');
+}
+
 interface Props<T> {
   query: UseQueryResult<T[]>;
   columns: TableColumn<T>[];
@@ -49,7 +69,8 @@ export function DataTable<T>({ query, columns, keyExtractor, onRowPress, emptyTi
         keyExtractor={keyExtractor}
         stickyHeaderIndices={[0]}
         ListHeaderComponent={
-          <View style={styles.headerRow}>
+          /* one element "Columns: A, B, C" instead of a heading per column (rows already read "Column: value") */
+          <View style={styles.headerRow} accessible accessibilityLabel={`Columns: ${columns.map((column) => column.title).join(', ')}`}>
             {columns.map((column) => (
               <Cell key={column.key} column={column}>
                 <AppText weight="bold" tone="inverse" style={[styles.headerText, { textAlign: column.align ?? 'left' }]}>
@@ -67,7 +88,7 @@ export function DataTable<T>({ query, columns, keyExtractor, onRowPress, emptyTi
             return (
               <Cell key={column.key} column={column}>
                 {typeof value === 'string' || typeof value === 'number' ? (
-                  <AppText numberOfLines={2} style={{ textAlign: column.align ?? 'left' }}>
+                  <AppText style={{ textAlign: column.align ?? 'left' }}>
                     {value}
                   </AppText>
                 ) : (
@@ -78,11 +99,11 @@ export function DataTable<T>({ query, columns, keyExtractor, onRowPress, emptyTi
           });
 
           return onRowPress ? (
-            <Pressable accessibilityRole="button" onPress={() => onRowPress(item)} style={({ pressed }) => [styles.row, index % 2 === 1 && styles.rowAlt, pressed && styles.rowPressed]}>
+            <Pressable accessible={rowLabel(columns, item) !== undefined} accessibilityRole={rowLabel(columns, item) !== undefined ? 'button' : undefined} accessibilityLabel={rowLabel(columns, item)} onPress={() => onRowPress(item)} style={({ pressed }) => [styles.row, index % 2 === 1 && styles.rowAlt, pressed && styles.rowPressed]}>
               {cells}
             </Pressable>
           ) : (
-            <View style={[styles.row, index % 2 === 1 && styles.rowAlt]}>{cells}</View>
+            <View accessible={rowLabel(columns, item) !== undefined} accessibilityLabel={rowLabel(columns, item)} style={[styles.row, index % 2 === 1 && styles.rowAlt]}>{cells}</View>
           );
         }}
         refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} tintColor={palette.primary} colors={[palette.primary]} />}
@@ -99,6 +120,12 @@ interface InlineProps<T> {
   onRowPress?: (row: T) => void;
   /** Shown instead of the table body when there are no rows. */
   empty?: React.ReactNode;
+  /** Role of a tappable row: "checkbox" for a row that ticks an item (pair with isChecked). Default "button". */
+  rowRole?: 'button' | 'checkbox';
+  /** The name of a tappable row when its cells hold icons or controls (the default name is the cell text). */
+  rowName?: (row: T) => string;
+  /** The tick state of a checkbox row. */
+  isChecked?: (row: T) => boolean;
   /** The full row count when `rows` is only the first chunk of a longer list: adds a "Showing x of y" line. */
   total?: number;
 }
@@ -107,7 +134,7 @@ interface InlineProps<T> {
  * A plain (non-virtualised) table to drop inside a screen that already scrolls vertically, e.g. under a form. It only
  * scrolls sideways; fine for the short lists of the admin setup screens.
  */
-export function InlineTable<T>({ rows, columns, keyExtractor, onRowPress, empty, total }: InlineProps<T>) {
+export function InlineTable<T>({ rows, columns, keyExtractor, onRowPress, empty, total, rowRole = 'button', rowName, isChecked }: InlineProps<T>) {
   if (rows.length === 0 && empty) {
     return <>{empty}</>;
   }
@@ -118,7 +145,8 @@ export function InlineTable<T>({ rows, columns, keyExtractor, onRowPress, empty,
     <>
     <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
       <View style={{ width: tableWidth }}>
-        <View style={styles.headerRow}>
+        {/* one element "Columns: A, B, C" instead of a heading per column (rows already read "Column: value") */}
+        <View style={styles.headerRow} accessible accessibilityLabel={`Columns: ${columns.map((column) => column.title).join(', ')}`}>
           {columns.map((column) => (
             <Cell key={column.key} column={column}>
               <AppText weight="bold" tone="inverse" style={[styles.headerText, { textAlign: column.align ?? 'left' }]}>
@@ -134,7 +162,7 @@ export function InlineTable<T>({ rows, columns, keyExtractor, onRowPress, empty,
             return (
               <Cell key={column.key} column={column}>
                 {typeof value === 'string' || typeof value === 'number' ? (
-                  <AppText numberOfLines={2} style={{ textAlign: column.align ?? 'left' }}>
+                  <AppText style={{ textAlign: column.align ?? 'left' }}>
                     {value}
                   </AppText>
                 ) : (
@@ -145,11 +173,18 @@ export function InlineTable<T>({ rows, columns, keyExtractor, onRowPress, empty,
           });
 
           return onRowPress ? (
-            <Pressable key={keyExtractor(row, index)} accessibilityRole="button" onPress={() => onRowPress(row)} style={({ pressed }) => [styles.row, index % 2 === 1 && styles.rowAlt, pressed && styles.rowPressed]}>
+            <Pressable
+              key={keyExtractor(row, index)}
+              accessible={(rowName ? rowName(row) : rowLabel(columns, row)) !== undefined}
+              accessibilityRole={rowRole}
+              accessibilityLabel={rowName ? rowName(row) : rowLabel(columns, row)}
+              accessibilityState={isChecked ? { checked: isChecked(row) } : undefined}
+              onPress={() => onRowPress(row)}
+              style={({ pressed }) => [styles.row, index % 2 === 1 && styles.rowAlt, pressed && styles.rowPressed]}>
               {cells}
             </Pressable>
           ) : (
-            <View key={keyExtractor(row, index)} style={[styles.row, index % 2 === 1 && styles.rowAlt]}>
+            <View key={keyExtractor(row, index)} accessible={rowLabel(columns, row) !== undefined} accessibilityLabel={rowLabel(columns, row)} style={[styles.row, index % 2 === 1 && styles.rowAlt]}>
               {cells}
             </View>
           );

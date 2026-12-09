@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ReportKey, ReportParams } from './api';
 import { reportTitle } from './reports';
 import { toBulkParams } from './use-home-filters';
-import { useBulkCodes, useBulkPrint, useReport } from './use-admin-home';
+import { useBulkCodes, useReport } from './use-admin-home';
 
 /** State of the report viewer: one employee's report, or the bulk list (All / Department / Costcenter / Category). */
 export function useReportScreen() {
@@ -25,7 +25,7 @@ export function useReportScreen() {
     setShowAll,
     singleQuery: useReport(report, params, single),
     codesQuery: useBulkCodes(report, bulk, !single),
-    printQuery: useBulkPrint(report, bulk, !single && showAll),
+    bulk,
     period: { income_year: raw.income_year, month: raw.month, pf_year: raw.pf_year },
   };
 }

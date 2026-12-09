@@ -22,7 +22,7 @@ export function MonthPicker({ label, month, year, onMonth, onYear, error }: Prop
         <SelectField label={`${label} month`} value={month} options={MONTH_OPTIONS} onChange={onMonth} error={error} />
       </View>
       <View style={styles.year}>
-        <SelectField label="Year" value={year} options={YEARS} onChange={onYear} />
+        <SelectField label="Year" accessibilityLabel={`${label} year`} value={year} options={YEARS} onChange={onYear} />
       </View>
     </View>
   );

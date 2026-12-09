@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking } from 'react-native';
 
 import { endSession } from '@/api/client';
 import { toast } from '@/components/ui/toast';
 import { useFormErrors } from '@/hooks/use-form-errors';
-import { API_BASE_URL } from '@/lib/config';
+import { openPublishedPdf } from '@/lib/files';
 
 import { addMobile, changePassword, changeUsername, getCurrentMobile, getDashboard, getPdfs, getReport, sendContact, type ReportKind, type ReportParams } from './api';
 import type { ReportInput } from './reports';
@@ -73,12 +72,9 @@ export function useMemberReport(kind: ReportKind) {
   return { params, query: useQuery({ queryKey: ['member', 'report', kind, params], queryFn: () => getReport(kind, params) }) };
 }
 
-/** Opens a published PDF (absolute links as they are, relative ones against the server). */
-export function openPdf(url: string) {
-  const origin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
-  const target = /^https?:\/\//i.test(url) ? url : `${origin}/${url.replace(/^\/+/, '')}`;
-
-  void Linking.openURL(target);
+/** Opens a published PDF: the list gives the API path of the file, it is fetched with the session and handed to the share sheet. */
+export function openPdf(url: string, name = 'report.pdf') {
+  openPublishedPdf(url, name).catch((error) => toast.error(error instanceof Error ? error.message : 'The PDF could not be opened.'));
 }
 
 /** On success the API ends every token of the account (password change), so the message is shown and the session is ended here. */

@@ -1,13 +1,11 @@
-import { Linking } from 'react-native';
-
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { API_BASE_URL } from '@/lib/config';
+import { toast } from '@/components/ui/toast';
+import { openPublishedPdf } from '@/lib/files';
 
 import { usePdfs } from '../use-admin-home';
 
-const origin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 /** "Others Reports": the published PDFs of the picked employee. */
 export function EmployeePdfs({ code, enabled }: { code: string; enabled: boolean }) {
@@ -28,7 +26,7 @@ export function EmployeePdfs({ code, enabled }: { code: string; enabled: boolean
           title={pdf.edited_date ? `${pdf.description} (${pdf.edited_date})` : pdf.description}
           variant="info"
           icon="document-text-outline"
-          onPress={() => Linking.openURL(/^https?:/i.test(pdf.pdf_url) ? pdf.pdf_url : `${origin}/${pdf.pdf_url.replace(/^\//, '')}`)}
+          onPress={() => openPublishedPdf(pdf.pdf_url, `${pdf.description}.pdf`).catch((error) => toast.error(error instanceof Error ? error.message : 'The PDF could not be opened.'))}
         />
       ))}
     </Card>

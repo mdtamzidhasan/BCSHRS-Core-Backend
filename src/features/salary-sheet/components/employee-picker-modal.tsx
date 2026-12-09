@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { ErrorState, LoadingView } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useAnnounce } from '@/hooks/use-announce';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { palette, spacing } from '@/theme/tokens';
 
 import type { EmployeeBrief } from '../api';
@@ -20,10 +22,13 @@ interface Props {
 export function EmployeePickerModal({ visible, onClose, onPick }: Props) {
   const { search, setSearch, page, setPage, query } = useEmployeePicker(visible);
   const data = query.data;
+  const reduceMotion = useReduceMotion();
+  // WCAG 4.1.3: the search result / page change is read out ("No employees found." or "Page 2 of 5")
+  useAnnounce(visible && data ? (data.employees.length === 0 ? 'No employees found.' : `Page ${data.page} of ${data.lastPage}`) : null);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.root}>
+    <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+      <View style={styles.root} accessibilityViewIsModal>
         <View style={styles.top}>
           <AppText variant="subheading">Select Employee</AppText>
           <Button title="Close" variant="ghost" size="sm" block={false} onPress={onClose} />
@@ -36,7 +41,7 @@ export function EmployeePickerModal({ visible, onClose, onPick }: Props) {
           <ErrorState error={query.error} onRetry={() => query.refetch()} />
         ) : (
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps="handled">
-            {data && data.employees.length === 0 ? <AppText tone="muted">No employees found.</AppText> : null}
+            {data && data.employees.length === 0 ? <AppText tone="muted" accessibilityLiveRegion="polite">No employees found.</AppText> : null}
             {data?.employees.map((employee) => (
               <ListRow
                 key={employee.code}
@@ -54,7 +59,7 @@ export function EmployeePickerModal({ visible, onClose, onPick }: Props) {
         {data ? (
           <View style={styles.pager}>
             <Button title="Previous" variant="secondary" size="sm" block={false} disabled={page <= 1} onPress={() => setPage(page - 1)} />
-            <AppText tone="muted">
+            <AppText tone="muted" accessibilityLiveRegion="polite">
               Page {data.page} of {data.lastPage}
             </AppText>
             <Button title="Next" variant="secondary" size="sm" block={false} disabled={page >= data.lastPage} onPress={() => setPage(page + 1)} />

@@ -7,8 +7,6 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   changePassword,
   getBulkCodes,
-  getBulkPrint,
-  getDashboard,
   getHome,
   getPdfs,
   getReport,
@@ -45,14 +43,6 @@ export function useReport(report: ReportKey, params: ReportParams, enabled = tru
 
 export function useBulkCodes(report: ReportKey, params: BulkParams, enabled = true) {
   return useQuery({ queryKey: ['admin', 'home', 'list', report, params], queryFn: () => getBulkCodes(report, params), enabled });
-}
-
-export function useBulkPrint(report: ReportKey, params: BulkParams, enabled: boolean) {
-  return useQuery({ queryKey: ['admin', 'home', 'print', report, params], queryFn: () => getBulkPrint(report, params), enabled });
-}
-
-export function useDashboard() {
-  return useQuery({ queryKey: ['admin', 'dashboard'], queryFn: getDashboard });
 }
 
 /** On success the API revokes the token, so the caller shows the message and the session is ended here. */

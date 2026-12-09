@@ -15,7 +15,7 @@ export interface OtpStep {
  * Logic of the login screen (the screen itself is layout only): submits the credentials, hands an OTP challenge to
  * `onOtp`, and exposes per-field errors (422), the general message (401 / 429) and the retry-after seconds.
  */
-export function useLoginForm(onOtp: (step: OtpStep) => void) {
+export function useLoginForm(onOtp: (step: OtpStep) => void, onExpired?: (step: { area: Area; requestId: string }) => void) {
   const endedReason = useSession((state) => state.endedReason);
 
   const mutation = useMutation({
@@ -23,6 +23,9 @@ export function useLoginForm(onOtp: (step: OtpStep) => void) {
     onSuccess: (result) => {
       if (result.kind === 'otp') {
         onOtp({ area: result.area, challengeId: result.challengeId, channels: result.channels });
+      }
+      if (result.kind === 'expired') {
+        onExpired?.({ area: result.area, requestId: result.requestId });
       }
       // A session result needs no navigation: the root route guard moves the user to their area.
     },

@@ -8,6 +8,7 @@ import { RecordCard } from '@/components/ui/record-card';
 import { SelectField } from '@/components/ui/select-field';
 import { FormError } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useAnnounce } from '@/hooks/use-announce';
 import { palette, spacing } from '@/theme/tokens';
 
 import type { useUploadExcel, useUploadExcelData } from '../use-upload-excel';
@@ -18,6 +19,8 @@ const EXCEL_TYPES = ['application/vnd.ms-excel', 'application/vnd.openxmlformats
 /** New employees: template, file, preview with invalid cells, confirm. */
 export function UploadExcelView({ upload }: { upload: ReturnType<typeof useUploadExcel> }) {
   const { preview } = upload;
+  // WCAG 4.1.3: the preview result is read out when it appears
+  useAnnounce(preview ? `${preview.rows.length} row(s) read, ${preview.invalidCount} invalid cell(s).` : null);
 
   return (
     <View style={styles.stack}>
@@ -52,7 +55,7 @@ export function UploadExcelView({ upload }: { upload: ReturnType<typeof useUploa
         <>
           <Card outlined>
             <SectionHeader title={preview.sheetName ? `3. Preview — ${preview.sheetName}` : '3. Preview'} />
-            <AppText style={styles.gap}>
+            <AppText style={styles.gap} accessibilityLiveRegion="polite">
               {preview.rows.length} row(s) read, {preview.invalidCount} invalid cell(s).
             </AppText>
             {preview.invalidCount > 0 ? <AppText tone="danger">Fix the highlighted cells in the file and upload it again. A file with invalid cells cannot be saved.</AppText> : null}

@@ -27,6 +27,7 @@ export default function MemberAccount() {
         <ListRow icon="key-outline" title="Change Password" onPress={go('/member/change-password')} />
         <ListRow icon="person-outline" title="Change User Name" onPress={go('/member/change-username')} />
         <ListRow icon="call-outline" title="Add Mobile Number" onPress={go('/member/add-mobile')} />
+        <ListRow icon="accessibility-outline" title="Accessibility" onPress={go('/member/accessibility')} />
       </View>
 
       <BiometricSetting />

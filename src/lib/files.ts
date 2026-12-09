@@ -45,3 +45,29 @@ export async function shareFile(file: File, mimeType?: string): Promise<void> {
 export async function downloadAndShare(path: string, fileName: string, mimeType?: string): Promise<void> {
   await shareFile(await downloadToCache(path, fileName), mimeType);
 }
+
+/** The first bytes of a PDF ("%PDF") in base64: anything else is the JSON message of an API error that the download saved. */
+const PDF_MAGIC = 'JVBERi';
+
+/**
+ * Opens a PDF that HR published for an employee ("Others Reports"). The list gives `pdf_url` as the API path of the file
+ * (`/member/reports/pdfs/12/file`): it is fetched with the session, checked, and handed to the share sheet.
+ */
+export async function openPublishedPdf(path: string, fileName = 'report.pdf'): Promise<void> {
+  const file = await downloadToCache(path, fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`);
+  const head = await file.base64();
+
+  if (!head.startsWith(PDF_MAGIC)) {
+    let message = 'The file is not available.';
+
+    try {
+      message = (JSON.parse(atob(head)) as { message?: string }).message ?? message;
+    } catch {
+      // keep the general text
+    }
+
+    throw new Error(message);
+  }
+
+  await shareFile(file, 'application/pdf');
+}

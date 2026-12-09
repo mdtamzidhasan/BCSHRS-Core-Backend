@@ -8,6 +8,7 @@ import { KeyValue, SectionHeader, SwitchRow } from '@/components/ui/misc';
 import { SelectField } from '@/components/ui/select-field';
 import { EmptyState, ErrorState, FormError, LoadingView } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { palette, radius, spacing } from '@/theme/tokens';
 
 import type { JobEmployee } from '../api';
@@ -18,6 +19,7 @@ const toOptions = (list: string[]) => list.map((item) => ({ label: item, value: 
 /** Select Employee: searchable list in a full-screen sheet. */
 function EmployeePicker({ visible, job, onClose }: { visible: boolean; job: JobInfoApi; onClose: () => void }) {
   const [search, setSearch] = useState('');
+  const reduceMotion = useReduceMotion();
   const term = search.trim().toLowerCase();
   const rows = (job.employees.data ?? [])
     .filter((row) => !term || [row.EmployeeCode, row.EmployeeName, row.EmployeeDesignation, row.WsName].some((value) => String(value).toLowerCase().includes(term)))
@@ -29,13 +31,13 @@ function EmployeePicker({ visible, job, onClose }: { visible: boolean; job: JobI
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} onShow={job.loadEmployees}>
-      <View style={styles.modal}>
+    <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} onShow={job.loadEmployees}>
+      <View style={styles.modal} accessibilityViewIsModal>
         <View style={styles.modalHeader}>
           <AppText variant="subheading">Select Employee</AppText>
           <Button title="Close" size="sm" variant="secondary" block={false} onPress={onClose} />
         </View>
-        <TextField placeholder="Search code / name / designation" value={search} onChangeText={setSearch} autoCapitalize="none" />
+        <TextField label="Search" placeholder="Search code / name / designation" value={search} onChangeText={setSearch} autoCapitalize="none" />
         {job.employees.isFetching && !job.employees.data ? (
           <LoadingView />
         ) : job.employees.isError ? (
@@ -48,7 +50,7 @@ function EmployeePicker({ visible, job, onClose }: { visible: boolean; job: JobI
             ListEmptyComponent={<EmptyState title="No employees" />}
             ListFooterComponent={rows.length === 60 ? <AppText tone="muted" variant="caption">Showing the first 60 matches. Refine the search to narrow down.</AppText> : null}
             renderItem={({ item }) => (
-              <Pressable onPress={() => choose(item)} style={styles.pickRow}>
+              <Pressable accessibilityRole="button" onPress={() => choose(item)} style={styles.pickRow}>
                 <AppText weight="medium">
                   {item.EmployeeCode} - {item.EmployeeName}
                 </AppText>
@@ -127,11 +129,14 @@ export function JobInfoView({ job }: { job: JobInfoApi }) {
               </View>
               {job.earnings.map((row, index) => (
                 <View key={row.CompCode} style={styles.component}>
-                  <AppText weight="bold">{row.CompName}</AppText>
-                  <TextField label="Amount" keyboardType="numeric" value={row.CashAmount} onChangeText={(value) => job.editEarning(index, 'CashAmount', value)} />
-                  <TextField label="No Cash Benefit" value={row.NonCash} onChangeText={(value) => job.editEarning(index, 'NonCash', value)} />
-                  <TextField label="No Cash Benefit (Eq. of BDT)" keyboardType="numeric" value={row.NonCashAmount} onChangeText={(value) => job.editEarning(index, 'NonCashAmount', value)} />
-                  <TextField label="Remarks" value={row.Remarks} onChangeText={(value) => job.editEarning(index, 'Remarks', value)} />
+                  {/* WCAG 1.3.1 / 2.4.6: the component name is a heading and is part of each field's name ("Basic, Amount") */}
+                  <AppText weight="bold" accessibilityRole="header">
+                    {row.CompName}
+                  </AppText>
+                  <TextField label="Amount" accessibilityLabel={`${row.CompName}, Amount`} keyboardType="numeric" value={row.CashAmount} onChangeText={(value) => job.editEarning(index, 'CashAmount', value)} />
+                  <TextField label="No Cash Benefit" accessibilityLabel={`${row.CompName}, No Cash Benefit`} value={row.NonCash} onChangeText={(value) => job.editEarning(index, 'NonCash', value)} />
+                  <TextField label="No Cash Benefit (Eq. of BDT)" accessibilityLabel={`${row.CompName}, No Cash Benefit (Eq. of BDT)`} keyboardType="numeric" value={row.NonCashAmount} onChangeText={(value) => job.editEarning(index, 'NonCashAmount', value)} />
+                  <TextField label="Remarks" accessibilityLabel={`${row.CompName}, Remarks`} value={row.Remarks} onChangeText={(value) => job.editEarning(index, 'Remarks', value)} />
                 </View>
               ))}
             </>

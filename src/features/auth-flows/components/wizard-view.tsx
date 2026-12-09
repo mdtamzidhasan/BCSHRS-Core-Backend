@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { FormError } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useAnnounce } from '@/hooks/use-announce';
 import { spacing } from '@/theme/tokens';
 
 import type { Channel } from '../api';
@@ -19,6 +20,13 @@ interface Props {
   done: React.ReactNode;
 }
 
+const STEP_TITLES: Record<string, string> = {
+  user: 'Find your account',
+  choose: 'Choose where to send the code',
+  code: 'Enter the code',
+  done: 'Done',
+};
+
 /** Steps 1-3 of the recovery / activation wizard: identify, choose Email or Mobile, enter the code. */
 export function WizardView({ wizard, identifyLabel, done }: Props) {
   const [userName, setUserName] = useState('');
@@ -26,18 +34,40 @@ export function WizardView({ wizard, identifyLabel, done }: Props) {
   const [code, setCode] = useState('');
   const { errors } = wizard;
   const fieldShown = errors.field('user_name') || errors.field('channel') || errors.field('verification_code');
+  const headingRef = useRef<View>(null);
+  const firstStep = useRef(true);
+
+  useAnnounce(wizard.info);
+
+  // WCAG 2.4.3: a new step moves the screen reader to the step heading (not on the first render)
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+
+      return;
+    }
+
+    // sendAccessibilityEvent works on the New Architecture (findNodeHandle + setAccessibilityFocus is the deprecated pre-Fabric API)
+    if (headingRef.current) {
+      AccessibilityInfo.sendAccessibilityEvent(headingRef.current, 'focus');
+    }
+  }, [wizard.step]);
 
   return (
     <View>
       {wizard.info ? (
-        <AppText tone="success" style={styles.gap}>
+        <AppText tone="success" accessibilityLiveRegion="polite" style={styles.gap}>
           {wizard.info}
         </AppText>
       ) : null}
 
+      <View ref={headingRef} accessible accessibilityRole="header" style={styles.gap}>
+        <AppText variant="subheading">{STEP_TITLES[wizard.step]}</AppText>
+      </View>
+
       {wizard.step === 'user' ? (
         <>
-          <TextField label={identifyLabel} value={userName} onChangeText={setUserName} error={errors.field('user_name')} autoCorrect={false} />
+          <TextField label={identifyLabel} value={userName} onChangeText={setUserName} error={errors.field('user_name')} autoCorrect={false} autoComplete="username" textContentType="username" />
           <Button title="Next" loading={wizard.pending} onPress={() => wizard.identify(userName)} />
         </>
       ) : null}
@@ -48,6 +78,7 @@ export function WizardView({ wizard, identifyLabel, done }: Props) {
             Where should we send your verification code?
           </AppText>
           <RadioGroup
+            accessibilityLabel="Send the code to"
             value={channel}
             onChange={setChannel}
             error={errors.field('channel')}

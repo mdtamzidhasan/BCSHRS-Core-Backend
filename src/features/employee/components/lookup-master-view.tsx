@@ -10,6 +10,7 @@ import { SegmentedToggle, type SegmentOption } from '@/components/ui/segmented-t
 import { SelectField } from '@/components/ui/select-field';
 import { FormError } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { palette, spacing } from '@/theme/tokens';
 
 import type { LookupKind } from '../api';
@@ -50,6 +51,7 @@ const SECTIONS: SegmentOption<LookupKind>[] = [
 /** The four lookup lists as a toggle: tap Salary Circle / Tax Zone / Bank / Branch to see just that one. */
 export function LookupMasterView({ lookup, data }: { lookup: LookupMasterApi; data: NonNullable<LookupMasterApi['query']['data']> }) {
   const { editor } = lookup;
+  const reduceMotion = useReduceMotion();
   const hasDescription = editor?.kind === 'banks' || editor?.kind === 'branches';
   const [section, setSection] = useState<LookupKind>('salary-circles');
 
@@ -75,10 +77,10 @@ export function LookupMasterView({ lookup, data }: { lookup: LookupMasterApi; da
         </>
       ) : null}
 
-      <Modal visible={!!editor} transparent animationType="fade" onRequestClose={lookup.closeEditor}>
-        <Pressable style={styles.backdrop} onPress={lookup.closeEditor} />
+      <Modal visible={!!editor} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={lookup.closeEditor}>
+        <Pressable style={styles.backdrop} onPress={lookup.closeEditor} accessibilityRole="button" accessibilityLabel="Close" />
         {editor ? (
-          <View style={styles.dialogWrap} pointerEvents="box-none">
+          <View style={styles.dialogWrap} pointerEvents="box-none" accessibilityViewIsModal>
             <View style={styles.dialog}>
               <AppText variant="subheading" style={styles.dialogTitle}>
                 {editor.original ? 'Edit' : 'Add'} {LOOKUP_LABELS[editor.kind]}

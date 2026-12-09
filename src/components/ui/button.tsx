@@ -19,16 +19,19 @@ interface Props {
   /** Stretch to the container width (default). Turn off for inline buttons. */
   block?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** The name read out for the button; defaults to the title. Set it when several buttons share one title (a "Details" per row). */
+  accessibilityLabel?: string;
 }
 
 /** The one button of the app: teal primary, blue info (card "Details"), outline, danger and text-only. */
-export function Button({ title, onPress, variant = 'primary', size = 'md', icon, loading, disabled, block = true, style }: Props) {
+export function Button({ title, onPress, variant = 'primary', size = 'md', icon, loading, disabled, block = true, style, accessibilityLabel }: Props) {
   const inactive = disabled || loading;
   const colors = palettes[variant];
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
       onPress={onPress}
@@ -41,16 +44,17 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
         inactive && styles.disabled,
         style,
       ]}>
-      {loading ? (
-        <ActivityIndicator color={colors.text} size="small" />
-      ) : (
-        <View style={styles.content}>
-          {icon ? <Ionicons name={icon} size={size === 'sm' ? 15 : 18} color={colors.text} /> : null}
-          <AppText weight="medium" style={{ color: colors.text, fontSize: size === 'sm' ? 13 : 15 }}>
-            {title}
-          </AppText>
-        </View>
-      )}
+      {/* the label stays while busy (a spinner-only button has no name); the spinner is decorative and hidden from screen readers */}
+      <View style={styles.content}>
+        {loading ? (
+          <ActivityIndicator color={colors.text} size="small" accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+        ) : icon ? (
+          <Ionicons name={icon} size={size === 'sm' ? 15 : 18} color={colors.text} accessibilityElementsHidden importantForAccessibility="no" />
+        ) : null}
+        <AppText weight="medium" style={{ color: colors.text, fontSize: size === 'sm' ? 13 : 15 }}>
+          {title}
+        </AppText>
+      </View>
     </Pressable>
   );
 }
@@ -65,8 +69,9 @@ const palettes: Record<Variant, { background: string; border: string; text: stri
 
 const styles = StyleSheet.create({
   base: { borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  md: { minHeight: 46, paddingHorizontal: spacing.lg },
-  sm: { minHeight: 36, paddingHorizontal: spacing.md, borderRadius: radius.sm },
+  /** Both sizes are at least 48 dp high: the Android touch-target minimum (iOS asks for 44 pt). `sm` only has less padding / a smaller font. */
+  md: { minHeight: 48, paddingHorizontal: spacing.lg },
+  sm: { minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.sm },
   block: { alignSelf: 'stretch' },
   inline: { alignSelf: 'flex-start' },
   content: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

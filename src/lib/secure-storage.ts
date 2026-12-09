@@ -7,7 +7,12 @@ const KEYS = {
   area: 'bcshrs.area',
   user: 'bcshrs.user',
   biometricLock: 'bcshrs.biometric_lock',
+  lockTimeout: 'bcshrs.lock_timeout_ms',
+  staySignedIn: 'bcshrs.stay_signed_in',
 } as const;
+
+/** How long the app may stay away before the lock asks again (WhatsApp: Immediately / 1 minute / 30 minutes / 1 hour). */
+export const LOCK_TIMEOUTS_MS = [0, 60_000, 30 * 60_000, 60 * 60_000] as const;
 
 export type Area = 'member' | 'admin';
 
@@ -67,7 +72,8 @@ export const secureStorage = {
   },
 
   async clearSession(): Promise<void> {
-    await Promise.all([KEYS.accessToken, KEYS.refreshToken, KEYS.area, KEYS.user].map((key) => SecureStore.deleteItemAsync(key).catch(() => undefined)));
+    // "Stay signed in" belongs to the session that ended: the next login starts a normal, short session again.
+    await Promise.all([KEYS.accessToken, KEYS.refreshToken, KEYS.area, KEYS.user, KEYS.staySignedIn].map((key) => SecureStore.deleteItemAsync(key).catch(() => undefined)));
   },
 
   async getBiometricLock(): Promise<boolean> {
@@ -76,5 +82,29 @@ export const secureStorage = {
 
   async setBiometricLock(enabled: boolean): Promise<void> {
     await SecureStore.setItemAsync(KEYS.biometricLock, enabled ? 'on' : 'off');
+  },
+
+  async getLockTimeoutMs(): Promise<number> {
+    const raw = await read(KEYS.lockTimeout);
+    const stored = raw === null ? Number.NaN : Number(raw);
+
+    return (LOCK_TIMEOUTS_MS as readonly number[]).includes(stored) ? stored : 0;
+  },
+
+  async setLockTimeoutMs(ms: number): Promise<void> {
+    await SecureStore.setItemAsync(KEYS.lockTimeout, String(ms));
+  },
+
+  /** True while the server session was switched to the long-lived one (the user enabled "Stay signed in"). */
+  async getStaySignedIn(): Promise<boolean> {
+    return (await read(KEYS.staySignedIn)) === 'on';
+  },
+
+  async setStaySignedIn(enabled: boolean): Promise<void> {
+    if (enabled) {
+      await SecureStore.setItemAsync(KEYS.staySignedIn, 'on');
+    } else {
+      await SecureStore.deleteItemAsync(KEYS.staySignedIn).catch(() => undefined);
+    }
   },
 };

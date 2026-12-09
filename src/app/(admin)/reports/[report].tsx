@@ -2,20 +2,18 @@ import { Stack, useRouter } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ListRow } from '@/components/ui/list-row';
 import { ReportPdf } from '@/components/ui/report-pdf';
 import { Screen } from '@/components/ui/screen';
 import { EmptyState, ErrorState, LoadingView } from '@/components/ui/state-views';
 import { REPORT_ENDPOINTS } from '@/features/admin-home/api';
-import { ReportData } from '@/features/admin-home/components/report-data';
 import { useReportScreen } from '@/features/admin-home/use-report-screen';
 
 /** Report viewer: renders the report JSON as cards; for group scopes lists the employees (and the full print bundle). */
 export default function ReportViewer() {
   const router = useRouter();
   const screen = useReportScreen();
-  const { singleQuery, codesQuery, printQuery } = screen;
+  const { singleQuery, codesQuery } = screen;
 
   const openEmployee = (code: string) => {
     const query: Record<string, string> = { report: screen.report, type: '1', value: '', employee_code: code };
@@ -53,20 +51,17 @@ export default function ReportViewer() {
       {codes.length > 0 ? (
         <>
           <AppText tone="muted">{codes.length} employee(s)</AppText>
-          <Button title={screen.showAll ? 'Hide all reports' : 'Show all reports (print bundle)'} icon="print-outline" variant="info" onPress={() => screen.setShowAll(!screen.showAll)} />
+          <Button title={screen.showAll ? 'Hide all reports' : 'Show all reports (one PDF)'} icon="print-outline" variant="info" onPress={() => screen.setShowAll(!screen.showAll)} />
         </>
       ) : null}
 
       {screen.showAll ? (
-        <>
-          {printQuery.isFetching ? <LoadingView /> : null}
-          {printQuery.isError ? <ErrorState error={printQuery.error} onRetry={() => printQuery.refetch()} /> : null}
-          {printQuery.data?.reports.map((entry) => (
-            <Card key={entry.employee_code} outlined title={`Employee ${entry.employee_code}`}>
-              {entry.success ? <ReportData data={entry.data} /> : <AppText tone="danger">{entry.message ?? 'Report not available.'}</AppText>}
-            </Card>
-          ))}
-        </>
+        <ReportPdf
+          path={REPORT_ENDPOINTS[screen.report]}
+          params={{ type: String(screen.bulk.type), value: screen.bulk.value, ...screen.period }}
+          fileName={screen.report}
+          print
+        />
       ) : (
         codes.map((code) => <ListRow key={code} icon="person-outline" title={code} subtitle="Open report" onPress={() => openEmployee(code)} />)
       )}

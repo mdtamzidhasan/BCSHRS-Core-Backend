@@ -46,7 +46,7 @@ export function Section50View() {
       render: (component) => (
         // SelectField carries a bottom margin meant for forms; cancel it so the row keeps even padding
         <View style={styles.cancelMargin}>
-          <SelectField value={component.section150} options={OPTIONS} onChange={(value) => state.change(component.code, value)} placeholder="Select" />
+          <SelectField accessibilityLabel={`Section 50 for ${component.name}`} value={component.section150} options={OPTIONS} onChange={(value) => state.change(component.code, value)} placeholder="Select" />
         </View>
       ),
     },
@@ -74,7 +74,7 @@ export function Section50View() {
         scrollEventThrottle={100}
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} tintColor={palette.primary} colors={[palette.primary]} />}
-        ListHeaderComponent={state.components.length ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} /> : null}
+        ListHeaderComponent={state.components.length ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} resultCount={components.length} /> : null}
         ListEmptyComponent={mode === 'card' || !state.components.length ? empty : null}
         ListFooterComponent={
           <>

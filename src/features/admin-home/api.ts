@@ -54,21 +54,6 @@ export interface BulkParams extends ReportParams {
   value: string;
 }
 
-export interface BulkReportEntry {
-  employee_code: string;
-  success: boolean;
-  message: string | null;
-  data: unknown;
-}
-
-export interface Dashboard {
-  company: Record<string, unknown>;
-  role: Record<string, unknown>;
-  tenantConnection?: string;
-  summary: unknown;
-  responsibilities: unknown;
-}
-
 export interface ChangePasswordInput {
   current_password: string;
   new_password: string;
@@ -98,10 +83,5 @@ export const getReport = async (report: ReportKey, params: ReportParams) => (awa
 
 export const getBulkCodes = async (report: ReportKey, params: BulkParams) =>
   (await api.get<{ codes: string[] | null }>(`/admin/home/list/${report}`, { ...params })).data;
-
-export const getBulkPrint = async (report: ReportKey, params: BulkParams) =>
-  (await api.get<{ reports: BulkReportEntry[] }>(`/admin/home/print/${report}`, { ...params })).data;
-
-export const getDashboard = async () => (await api.get<Dashboard>('/admin/dashboard')).data;
 
 export const changePassword = (input: ChangePasswordInput) => api.post<null>('/admin/change-password', input);

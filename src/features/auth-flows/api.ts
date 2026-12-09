@@ -1,7 +1,7 @@
 import { api } from '@/api/client';
 import { flowRequest } from '@/api/flow';
 
-export type WizardKind = 'member' | 'admin' | 'verify';
+export type WizardKind = 'member' | 'admin';
 export type Channel = 'Email' | 'Mobile';
 
 export interface StepResult {
@@ -13,7 +13,6 @@ export interface StepResult {
 export const wizardBase: Record<WizardKind, string> = {
   member: '/forgot-password',
   admin: '/admin/forgot-password',
-  verify: '/verify-account',
 };
 
 export const flowName = (kind: WizardKind) => `auth-${kind}`;
@@ -21,7 +20,6 @@ export const flowName = (kind: WizardKind) => `auth-${kind}`;
 export const identify = (kind: WizardKind, userName: string) => flowRequest<StepResult>(flowName(kind), 'POST', `${wizardBase[kind]}/user`, { user_name: userName });
 export const sendCode = (kind: WizardKind, channel: Channel) => flowRequest<StepResult>(flowName(kind), 'POST', `${wizardBase[kind]}/send`, { channel });
 export const verifyCode = (kind: WizardKind, code: string) => flowRequest<StepResult>(flowName(kind), 'POST', `${wizardBase[kind]}/verify`, { verification_code: code });
-export const finishVerify = () => flowRequest<StepResult>(flowName('verify'), 'POST', '/verify-account/finish');
 export const restart = (kind: WizardKind) => flowRequest<StepResult>(flowName(kind), 'POST', `${wizardBase[kind]}/restart`);
 
 // ------------------------------------------------------------------ reset password (area member | admin)

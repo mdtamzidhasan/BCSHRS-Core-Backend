@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, KeyboardAvoidingView, ScrollView, StyleSheet, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BrandMark } from "@/components/layout/brand-mark";
@@ -36,6 +36,19 @@ export default function VerifyScreen() {
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const otp = useOtpVerification(params.area, params.challengeId);
+  const codeRef = useRef<TextInput>(null);
+
+  // WCAG 2.4.3: once the code has been sent, the screen reader moves to the new code field (below the Send button), not
+  // back up to the heading. Accessibility focus only: the keyboard is not opened.
+  useEffect(() => {
+    if (!sent) {
+      return;
+    }
+
+    if (codeRef.current) {
+      AccessibilityInfo.sendAccessibilityEvent(codeRef.current, 'focus');
+    }
+  }, [sent]);
 
   const send = async () => {
     const message = await otp.send(channel);
@@ -56,9 +69,7 @@ export default function VerifyScreen() {
         >
           <BrandMark size={30} />
           <Card>
-            <AppText variant="heading" style={styles.gap}>
-              Security code
-            </AppText>
+            <AppText variant="heading" style={styles.gap}>Security code</AppText>
             <RadioGroup
               label="Send the code to"
               value={channel}
@@ -80,10 +91,13 @@ export default function VerifyScreen() {
             {sent ? (
               <>
                 <TextField
+                  ref={codeRef}
                   label="Verification code"
                   value={code}
                   onChangeText={setCode}
                   keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
                   error={otp.errors.field("verification_code")}
                 />
                 <FormError error={otp.verifyError} />

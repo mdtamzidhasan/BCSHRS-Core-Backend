@@ -18,7 +18,7 @@ interface Props {
 export function ReportActionCard({ title, description, actionLabel = 'View / Generate', onPress, loading, disabled }: Props) {
   return (
     <View style={styles.card}>
-      <AppText weight="bold" style={styles.title}>
+      <AppText weight="bold" style={styles.title} accessibilityRole="header">
         {title}
       </AppText>
       {description ? (

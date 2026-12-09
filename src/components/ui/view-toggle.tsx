@@ -26,7 +26,7 @@ export function ViewToggle({ value, onChange }: Props) {
 
         return (
           <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(mode)} style={[styles.option, active && styles.optionActive]}>
-            <Ionicons name={icon} size={16} color={active ? palette.white : palette.primary} />
+            <Ionicons name={icon} size={16} color={active ? palette.white : palette.primary} accessibilityElementsHidden importantForAccessibility="no" />
             <AppText weight="medium" style={{ color: active ? palette.white : palette.primary, fontSize: 14 }}>
               {label}
             </AppText>
@@ -39,6 +39,6 @@ export function ViewToggle({ value, onChange }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', alignSelf: 'flex-start', borderWidth: 1, borderColor: palette.primary, borderRadius: radius.md, overflow: 'hidden', backgroundColor: palette.surface },
-  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, minHeight: 36 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, minHeight: 48 },
   optionActive: { backgroundColor: palette.primary },
 });

@@ -18,7 +18,6 @@ export interface AdminFeature {
  * A screen module adds its folder under src/app/(admin)/<path> and nothing else: the entry already exists here.
  */
 export const ADMIN_FEATURES: Record<string, AdminFeature> = {
-  dashboard: { key: 'dashboard', title: 'Dashboard', icon: 'speedometer-outline', href: '/dashboard' },
   // Role Mgmt
   roles: { key: 'roles', title: 'Roles', icon: 'shield-checkmark-outline', href: '/roles' },
   'user-role-assignment': { key: 'user-role-assignment', title: 'User Roles', icon: 'person-add-outline', href: '/user-role-assignment' },

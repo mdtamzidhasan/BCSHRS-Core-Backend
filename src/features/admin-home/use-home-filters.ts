@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { BulkParams, HomeOptions, ReportScope } from './api';
 import { REPORTS, type ReportDef } from './reports';
@@ -8,19 +8,13 @@ export function useHomeFilters(options: HomeOptions | undefined) {
   const [scope, setScope] = useState<ReportScope>(1);
   const [employeeCode, setEmployeeCode] = useState('');
   const [groupValue, setGroupValue] = useState('');
-  const [incomeYear, setIncomeYear] = useState('');
-  const [month, setMonth] = useState('');
-  const [pfYear, setPfYear] = useState('');
-
-  useEffect(() => {
-    if (!options) {
-      return;
-    }
-
-    setIncomeYear((current) => current || options.incomeYears[0] || '');
-    setPfYear((current) => current || options.pfYears[0] || '');
-    setMonth((current) => current || (options.months[0] ? String(options.months[0].value) : ''));
-  }, [options]);
+  // what the user picked; until then the first option of each list (derived, so no effect has to copy it into state)
+  const [pickedIncomeYear, setIncomeYear] = useState('');
+  const [pickedMonth, setMonth] = useState('');
+  const [pickedPfYear, setPfYear] = useState('');
+  const incomeYear = pickedIncomeYear || options?.incomeYears[0] || '';
+  const pfYear = pickedPfYear || options?.pfYears[0] || '';
+  const month = pickedMonth || (options?.months[0] ? String(options.months[0].value) : '');
 
   const changeScope = (next: ReportScope) => {
     setScope(next);

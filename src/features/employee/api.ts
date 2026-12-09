@@ -278,7 +278,7 @@ export const instantMessageApi = {
   async employees(type: 2 | 3 | 4, value: string): Promise<MessageEmployee[]> {
     return (await api.get<MessageEmployee[]>(`${BASE}/instant-message/employees`, { type, value })).data;
   },
-  async send(employees: { ename: string; mobile: string; description: string }[]): Promise<string> {
+  async send(employees: { code: string; ename: string; mobile: string; description: string }[]): Promise<string> {
     return (await api.post<{ message: string }>(`${BASE}/instant-message/send`, { employees })).data.message;
   },
 };

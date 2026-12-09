@@ -44,7 +44,7 @@ export function SegmentedToggle<T extends string>({ options, value, onChange }: 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   group: { flexDirection: 'row', borderWidth: 1, borderColor: palette.primary, borderRadius: radius.md, overflow: 'hidden', backgroundColor: palette.surface },
-  option: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, minHeight: 40 },
+  option: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, minHeight: 48 },
   divider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.primary },
   optionActive: { backgroundColor: palette.primary },
 });

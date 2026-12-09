@@ -21,7 +21,7 @@ export function ListRow({ title, subtitle, icon, onPress, trailing, destructive 
     <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       {icon ? (
         <View style={[styles.icon, destructive && styles.iconDestructive]}>
-          <Ionicons name={icon} size={20} color={destructive ? palette.danger : palette.primary} />
+          <Ionicons name={icon} size={20} color={destructive ? palette.danger : palette.primary} accessibilityElementsHidden importantForAccessibility="no" />
         </View>
       ) : null}
       <View style={styles.text}>
@@ -34,7 +34,7 @@ export function ListRow({ title, subtitle, icon, onPress, trailing, destructive 
           </AppText>
         ) : null}
       </View>
-      {trailing ?? (onPress ? <Ionicons name="chevron-forward" size={18} color={palette.textMuted} /> : null)}
+      {trailing ?? (onPress ? <Ionicons name="chevron-forward" size={18} color={palette.textMuted} accessibilityElementsHidden importantForAccessibility="no" /> : null)}
     </Pressable>
   );
 }

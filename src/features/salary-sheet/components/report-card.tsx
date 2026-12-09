@@ -15,7 +15,7 @@ export function ReportCard({ card, highlight }: { card: ReportCardData; highligh
   return (
     <View style={[styles.card, highlight && styles.highlight]}>
       <View style={styles.header}>
-        <AppText weight="medium" style={styles.title}>
+        <AppText weight="medium" style={styles.title} accessibilityRole="header">
           {card.title}
         </AppText>
         {card.subtitle ? (
@@ -34,11 +34,15 @@ export function ReportCard({ card, highlight }: { card: ReportCardData; highligh
         ))}
 
         {expandable ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((current) => !current)} style={styles.toggle}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${open ? 'Hide breakdown' : 'Show breakdown'} for ${card.title}`}
+            accessibilityState={{ expanded: open }}
+            onPress={() => setOpen((current) => !current)} style={styles.toggle}>
             <AppText tone="accent" weight="medium">
               {open ? 'Hide breakdown' : 'Show breakdown'}
             </AppText>
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.accent} />
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.accent} accessibilityElementsHidden importantForAccessibility="no" />
           </Pressable>
         ) : null}
 
@@ -70,6 +74,7 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.xs },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   lineName: { flex: 1 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+  /** 48 dp touch target (WCAG 2.5.8; app rule 48). */
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48, marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
   section: { gap: spacing.xs, marginTop: spacing.sm },
 });

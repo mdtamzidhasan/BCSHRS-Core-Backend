@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/state-views';
-import { palette, spacing } from '@/theme/tokens';
+import { font, palette, spacing } from '@/theme/tokens';
 
 import type { TableModel } from '../build-table';
 
@@ -29,7 +29,8 @@ export function ReportTable({ banner, table, emptyMessage = 'No record found for
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator nestedScrollEnabled>
           <View style={styles.table}>
-            <View style={styles.row}>
+            {/* WCAG 1.3.1: the header row is one element and each data row is read as "Column: value, …" */}
+            <View style={styles.row} accessible accessibilityLabel={`Columns: ${table.columns.map((column) => column.label).join(', ')}`}>
               {table.columns.map((column) => (
                 <Text key={column.key} style={[styles.cell, styles.head, { width: column.width }]}>
                   {column.label}
@@ -37,7 +38,7 @@ export function ReportTable({ banner, table, emptyMessage = 'No record found for
               ))}
             </View>
             {table.numberRow ? (
-              <View style={styles.row}>
+              <View style={styles.row} accessible accessibilityLabel={`Column numbers: ${table.numberRow.join(', ')}`}>
                 {table.numberRow.map((number, index) => (
                   <Text key={table.columns[index].key} style={[styles.cell, { width: table.columns[index].width, textAlign: 'center' }]}>
                     {number}
@@ -46,7 +47,7 @@ export function ReportTable({ banner, table, emptyMessage = 'No record found for
               </View>
             ) : null}
             {rows.map((row) => (
-              <View key={row.key} style={styles.row}>
+              <View key={row.key} style={styles.row} accessible accessibilityLabel={row.cells.map((cell, index) => `${table.columns[index]?.label ?? ''}: ${cell}`).join(', ')}>
                 {row.cells.map((cell, index) => {
                   const column = table.columns[index];
 
@@ -71,7 +72,8 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   table: { backgroundColor: '#fff', borderTopWidth: 1, borderLeftWidth: 1, borderColor: BORDER },
   row: { flexDirection: 'row' },
-  cell: { fontSize: 10, color: '#000', paddingHorizontal: 4, paddingVertical: 4, borderRightWidth: 1, borderBottomWidth: 1, borderColor: BORDER },
+  /** font.xs (12): 10 dp was too small to read (WCAG 1.4.4); the text still scales with the system font size. */
+  cell: { fontSize: font.xs, color: '#000', paddingHorizontal: 4, paddingVertical: 4, borderRightWidth: 1, borderBottomWidth: 1, borderColor: BORDER },
   head: { fontWeight: 'bold', textAlign: 'center', backgroundColor: '#f2f2f2' },
   strong: { fontWeight: 'bold' },
 });

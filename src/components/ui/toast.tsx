@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
@@ -34,6 +34,9 @@ export const toast = {
 };
 
 /** Mounted once at the root: a transient banner under the status bar. */
+/** Success / info messages go away after this long; an error stays until it is closed (WCAG 2.2.1). */
+const AUTO_HIDE_MS = 6000;
+
 export function ToastHost() {
   const { message, kind, id, hide } = useToast();
   const insets = useSafeAreaInsets();
@@ -43,10 +46,19 @@ export function ToastHost() {
       return;
     }
 
-    const timer = setTimeout(hide, 3500);
+    // A toast is a status message: read it out without moving the focus (WCAG 4.1.3). iOS needs the announcement, Android the live region below.
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(message);
+    }
+
+    if (kind === 'error') {
+      return;
+    }
+
+    const timer = setTimeout(hide, AUTO_HIDE_MS);
 
     return () => clearTimeout(timer);
-  }, [message, id, hide]);
+  }, [message, kind, id, hide]);
 
   if (!message) {
     return null;
@@ -55,12 +67,15 @@ export function ToastHost() {
   const tone = tones[kind];
 
   return (
-    <View pointerEvents="none" style={[styles.host, { top: insets.top + spacing.sm }]}>
-      <View style={[styles.toast, { backgroundColor: tone.background }]}>
-        <Ionicons name={tone.icon} size={18} color={palette.white} />
+    <View pointerEvents="box-none" style={[styles.host, { top: insets.top + spacing.sm }]}>
+      <View style={[styles.toast, { backgroundColor: tone.background }]} accessibilityLiveRegion="polite" accessibilityRole={kind === 'error' ? 'alert' : undefined}>
+        <Ionicons name={tone.icon} size={18} color={palette.white} accessibilityElementsHidden importantForAccessibility="no" />
         <AppText tone="inverse" style={styles.text}>
           {message}
         </AppText>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={hide} hitSlop={8} style={styles.close}>
+          <Ionicons name="close" size={20} color={palette.white} />
+        </Pressable>
       </View>
     </View>
   );
@@ -76,4 +91,5 @@ const styles = StyleSheet.create({
   host: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 100 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md },
   text: { flex: 1 },
+  close: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.md, marginRight: -spacing.sm },
 });

@@ -38,7 +38,7 @@ export function ComponentMappingView({ kind }: { kind: ComponentKind }) {
   const groups = (query.data?.groups ?? []).map((group) => ({ label: `${group.group_name} (${group.group_id})`, value: group.group_id }));
 
   const toggleMark = (component: MappingComponent) => (
-    <Ionicons name={state.isChecked(component.comp_code) ? 'checkbox' : 'square-outline'} size={22} color={state.isChecked(component.comp_code) ? palette.primary : palette.textMuted} />
+    <Ionicons name={state.isChecked(component.comp_code) ? 'checkbox' : 'square-outline'} size={22} color={state.isChecked(component.comp_code) ? palette.primary : palette.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
   );
 
   const columns: TableColumn<MappingComponent>[] = [
@@ -72,7 +72,7 @@ export function ComponentMappingView({ kind }: { kind: ComponentKind }) {
         ListHeaderComponent={
           <View>
             <SelectField label="Group" value={state.selectedGroup} options={groups} onChange={state.selectGroup} placeholder="Select a group" />
-            {state.selectedGroup ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} /> : null}
+            {state.selectedGroup ? <ListToolbar label="Search component" placeholder="Search by component name" search={search} onSearch={setSearch} mode={mode} onMode={setMode} resultCount={components.length} /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -81,7 +81,7 @@ export function ComponentMappingView({ kind }: { kind: ComponentKind }) {
         ListFooterComponent={
           state.selectedGroup ? (
             <>
-              {mode === 'table' ? <InlineTable rows={chunk.visible} total={chunk.total} columns={columns} keyExtractor={(component) => component.comp_code} onRowPress={(component) => state.toggle(component.comp_code)} empty={empty} /> : null}
+              {mode === 'table' ? <InlineTable rows={chunk.visible} total={chunk.total} columns={columns} keyExtractor={(component) => component.comp_code} onRowPress={(component) => state.toggle(component.comp_code)} empty={empty} rowRole="checkbox" rowName={(component) => component.comp_name} isChecked={(component) => state.isChecked(component.comp_code)} /> : null}
               {saveBar}
             </>
           ) : null
@@ -91,7 +91,7 @@ export function ComponentMappingView({ kind }: { kind: ComponentKind }) {
 
           return (
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => state.toggle(item.comp_code)} style={[styles.row, on && styles.rowOn]}>
-              <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.textMuted} />
+              <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? palette.primary : palette.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
               <View style={styles.text}>
                 <AppText weight="medium">{item.comp_name}</AppText>
                 <AppText variant="caption" tone="muted">
@@ -109,7 +109,7 @@ export function ComponentMappingView({ kind }: { kind: ComponentKind }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: palette.surface, borderRadius: radius.md, borderWidth: 1, borderColor: palette.border, padding: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: palette.surface, borderRadius: radius.md, borderWidth: 1, borderColor: palette.borderStrong, padding: spacing.md },
   rowOn: { borderColor: palette.primary, backgroundColor: palette.primarySoft },
   text: { flex: 1 },
   footer: { marginTop: spacing.md },

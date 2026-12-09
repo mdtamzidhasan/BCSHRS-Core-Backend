@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { useAnnounce } from '@/hooks/use-announce';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -24,7 +25,11 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const { submit, pending, errors, endedReason } = useLoginForm((challenge) =>
     router.push({ pathname: '/verify', params: { area: challenge.area, challengeId: challenge.challengeId, channels: challenge.channels.join(',') } }),
+    (expired) => router.push({ pathname: '/reset-password', params: { area: expired.area, id: expired.requestId } }),
   );
+  // announced once when it appears or changes (not every second): WCAG 4.1.3
+  useAnnounce(endedReason || null);
+  useAnnounce(errors.retryAfter ? `Try again in ${errors.retryAfter} seconds.` : null);
 
   return (
     <SafeAreaView style={styles.root}>
@@ -40,12 +45,13 @@ export default function LoginScreen() {
               Log in
             </AppText>
             {endedReason ? (
-              <AppText tone="danger" style={styles.reason}>
+              <AppText tone="danger" accessibilityLiveRegion="polite" style={styles.reason}>
                 {endedReason}
               </AppText>
             ) : null}
 
             <RadioGroup
+              accessibilityLabel="Log in as"
               value={area}
               onChange={setArea}
               options={[
@@ -55,12 +61,12 @@ export default function LoginScreen() {
             />
 
             {area === 'admin' ? <TextField label="Company code" value={companyCode} onChangeText={setCompanyCode} error={errors.field('company_code')} autoCapitalize="characters" /> : null}
-            <TextField label="User name" value={username} onChangeText={setUsername} error={errors.field('username')} autoCorrect={false} />
-            <TextField label="Password" value={password} onChangeText={setPassword} error={errors.field('password')} password />
+            <TextField label="User name" value={username} onChangeText={setUsername} error={errors.field('username')} autoCorrect={false} autoComplete="username" textContentType="username" />
+            <TextField label="Password" value={password} onChangeText={setPassword} error={errors.field('password')} password autoComplete="current-password" textContentType="password" />
 
             {errors.general ? <FormError error={new Error(errors.general)} /> : null}
             {errors.retryAfter ? (
-              <AppText variant="caption" tone="muted" style={styles.reason}>
+              <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite" style={styles.reason}>
                 Try again in {errors.retryAfter} seconds.
               </AppText>
             ) : null}
@@ -71,7 +77,6 @@ export default function LoginScreen() {
               <Button title="Forgot password?" variant="ghost" block={false} size="sm" onPress={() => router.push({ pathname: '/forgot-password', params: { area } })} />
               {area === 'member' ? <Button title="Register" variant="ghost" block={false} size="sm" onPress={() => router.push('/register')} /> : null}
             </View>
-            {area === 'member' ? <Button title="Verify account" variant="ghost" block={false} size="sm" onPress={() => router.push('/verify-account')} /> : null}
           </Card>
         </ScrollView>
       </KeyboardAvoidingView>

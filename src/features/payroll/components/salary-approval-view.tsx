@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { KeyValue, SectionHeader, SwitchRow } from '@/components/ui/misc';
 import { ErrorState, FormError, LoadingView } from '@/components/ui/state-views';
 import { TextField } from '@/components/ui/text-field';
+import { useAnnounce } from '@/hooks/use-announce';
 import { useFormErrors } from '@/hooks/use-form-errors';
 import type { ApprovalPage } from '../api';
 import { useSalaryApproval } from '../use-salary-approval';
@@ -23,6 +24,8 @@ export function SalaryApprovalView({ page }: { page: ApprovalPage }) {
   const labels = LABELS[page];
   const data = state.query.data;
   const filterInvalid = !!(filterErrors.field('date_from') || filterErrors.field('date_to') || filterErrors.field('currency'));
+  // WCAG 4.1.3: the server's message about the period (no salary / already approved) is read out when it appears
+  useAnnounce(data?.table || null);
 
   return (
     <>
@@ -41,7 +44,11 @@ export function SalaryApprovalView({ page }: { page: ApprovalPage }) {
           <Card title={data.heading} outlined>
             <KeyValue label="Company" value={data.companyName ?? '-'} />
             <KeyValue label="Period" value={`${data.startPeriod} - ${data.endPeriod}`} />
-            {data.table ? <AppText tone="danger">{data.table}</AppText> : null}
+            {data.table ? (
+              <AppText tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {data.table}
+              </AppText>
+            ) : null}
             {data.data.map((row) => (
               <Card key={row.Currency}>
                 <KeyValue label="Currency" value={row.Currency} />
