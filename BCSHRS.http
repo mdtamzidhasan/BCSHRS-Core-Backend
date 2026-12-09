@@ -1,0 +1,1296 @@
+### BCSHRS API requests (VS Code "REST Client" extension or Visual Studio .http editor).
+### Run the API first:  dotnet run --launch-profile http     (http://localhost:5223, Development)
+### Real OTP/e-mail would be sent unless the API was started with  Otp__UseLogSender=true  (then the code is in the API console).
+### "# @name x" lets a later request use {{x.response.body.$.field}}; where a value comes from an e-mail / console, paste it into the variable.
+
+@host = http://localhost:5223
+
+# member login / OTP values (fill in)
+@memberUser = smoketest
+@memberPassword = Test@1234
+@otpCode = 123456
+
+# admin (desktop user) login values (fill in)
+@adminCompany = 01
+@adminUser = smokeadmin
+@adminPassword = Admin@12345
+@adminOtpCode = 123456
+
+###########################################################################################################
+### Health
+###########################################################################################################
+
+GET {{host}}/api/health
+Accept: application/json
+
+###########################################################################################################
+### MEMBER (employee) login   -  api/auth
+###########################################################################################################
+
+### 1. Login. 200 = OtpRequired (challengeId, channels), PasswordExpired (resetRequestId) or, only with the emergency switch Otp:Enabled=false, Authenticated (tokens, no code); 401 = wrong login / not approved / locked
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "userName": "{{memberUser}}",
+  "password": "{{memberPassword}}"
+}
+
+### 2. Send the code ("Email" = account e-mail, "Mobile" = employee mobile)
+POST {{host}}/api/auth/otp/send
+Content-Type: application/json
+
+{
+  "challengeId": "{{login.response.body.$.challengeId}}",
+  "channel": "Email"
+}
+
+### 3. Verify the code -> accessToken + refreshToken
+# @name verify
+POST {{host}}/api/auth/otp/verify
+Content-Type: application/json
+
+{
+  "challengeId": "{{login.response.body.$.challengeId}}",
+  "code": "{{otpCode}}"
+}
+
+### 4. Who am I (+ menu permissions of the role)
+GET {{host}}/api/auth/me
+Authorization: Bearer {{verify.response.body.$.accessToken}}
+
+### 5. Refresh (the old refresh token stops working; using it again revokes the whole login)
+# @name refresh
+POST {{host}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{verify.response.body.$.refreshToken}}"
+}
+
+### 6. Change password (logged in)
+POST {{host}}/api/auth/change-password
+Authorization: Bearer {{verify.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{memberPassword}}",
+  "newPassword": "Newer@5678",
+  "confirmPassword": "Newer@5678"
+}
+
+### 7. Logout
+POST {{host}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{verify.response.body.$.refreshToken}}"
+}
+
+###########################################################################################################
+### MEMBER forgot password / expired password
+###########################################################################################################
+
+### F1. Start (user name or e-mail)
+# @name forgot
+POST {{host}}/api/auth/forgot/start
+Content-Type: application/json
+
+{
+  "userNameOrEmail": "{{memberUser}}"
+}
+
+### F2. Send the code to the employee's e-mail / mobile
+POST {{host}}/api/auth/forgot/send
+Content-Type: application/json
+
+{
+  "challengeId": "{{forgot.response.body.$.challengeId}}",
+  "channel": "Email"
+}
+
+### F3. Verify the code -> resetRequestId (valid 30 minutes, once)
+# @name forgotVerify
+POST {{host}}/api/auth/forgot/verify
+Content-Type: application/json
+
+{
+  "challengeId": "{{forgot.response.body.$.challengeId}}",
+  "code": "{{otpCode}}"
+}
+
+### F4. Set the new password (also used with the resetRequestId of a login answered "PasswordExpired")
+POST {{host}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "resetRequestId": "{{forgotVerify.response.body.$.resetRequestId}}",
+  "newPassword": "Newer@5678",
+  "confirmPassword": "Newer@5678"
+}
+
+###########################################################################################################
+### REGISTRATION   -  api/auth/register
+###########################################################################################################
+
+### R1. Math captcha: { challengeId, question } e.g. "7 + 12 = ?"
+# @name captcha
+GET {{host}}/api/auth/register/captcha
+
+### R2. Register (answer the captcha question in captchaAnswer). 202 = account created, verification e-mail sent
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "userName": "new.member",
+  "employeeId": "055",
+  "companyCode": "sainsbury",
+  "email": "new.member@example.com",
+  "password": "Abcdef1@x",
+  "confirmPassword": "Abcdef1@x",
+  "captchaChallengeId": "{{captcha.response.body.$.challengeId}}",
+  "captchaAnswer": "19",
+  "acceptTerms": true
+}
+
+### R3. Verification link of the e-mail (userId and token are in the link; the account becomes active)
+GET {{host}}/api/auth/verify-email?userId=00000000-0000-0000-0000-000000000000&token=PASTE_TOKEN_FROM_THE_LINK
+
+###########################################################################################################
+### ADMIN (desktop user, HRPack TT_USERS)   -  api/admin/auth
+###########################################################################################################
+
+### A1. Login (company code + user + password). 200 = Authenticated (tokens; already logged in today), OtpRequired or PasswordExpired
+# @name adminLogin
+POST {{host}}/api/admin/auth/login
+Content-Type: application/json
+
+{
+  "companyCode": "{{adminCompany}}",
+  "userName": "{{adminUser}}",
+  "password": "{{adminPassword}}"
+}
+
+### A2. Send the code (only when A1 answered OtpRequired)
+POST {{host}}/api/admin/auth/otp/send
+Content-Type: application/json
+
+{
+  "challengeId": "{{adminLogin.response.body.$.challengeId}}",
+  "channel": "Email"
+}
+
+### A3. Verify the code -> tokens
+# @name adminVerify
+POST {{host}}/api/admin/auth/otp/verify
+Content-Type: application/json
+
+{
+  "challengeId": "{{adminLogin.response.body.$.challengeId}}",
+  "code": "{{adminOtpCode}}"
+}
+
+### A4. Who am I (+ menu permissions of the role for the company)
+GET {{host}}/api/admin/auth/me
+Authorization: Bearer {{adminVerify.response.body.$.accessToken}}
+
+### A5. Refresh
+POST {{host}}/api/admin/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{adminVerify.response.body.$.refreshToken}}"
+}
+
+### A6. Logout
+POST {{host}}/api/admin/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{adminVerify.response.body.$.refreshToken}}"
+}
+
+###########################################################################################################
+### ADMIN USER MANAGEMENT (step 1)   -  api/admin/users   (admin token from A3 / A1; the role needs the menu flags of the legacy page)
+###########################################################################################################
+
+@adminToken = {{adminVerify.response.body.$.accessToken}}
+@someUserId = 00000000-0000-0000-0000-000000000000
+
+### U1. Users grid: search (user name / employee id), status=active|inactive, locked=1|0 [needs menu Lock Out Users], online=1|0 [needs menu Online Users], role, sort=online|approved|locked
+GET {{host}}/api/admin/users?search=&status=&page=1&pageSize=20
+Authorization: Bearer {{adminToken}}
+
+### U2. Locked users   [menus: Add User + Lock Out Users]
+GET {{host}}/api/admin/users?locked=1
+Authorization: Bearer {{adminToken}}
+
+### U3. Online users (a live refresh token)   [menus: Add User + Online Users]
+GET {{host}}/api/admin/users?online=1
+Authorization: Bearer {{adminToken}}
+
+### U4. Users of the company of the token   [menu: Users By Company]
+GET {{host}}/api/admin/users/by-company
+Authorization: Bearer {{adminToken}}
+
+### U5. Users of a role (any company)   [menu: Users]
+GET {{host}}/api/admin/users/by-role?role=member
+Authorization: Bearer {{adminToken}}
+
+### U6. One user (edit page); take the id from U1   [Add User: read]
+GET {{host}}/api/admin/users/{{someUserId}}
+Authorization: Bearer {{adminToken}}
+
+### U7. Save: IsApproved always; e-mail / comment only when not empty (an empty box leaves the old value)   [Add User: update]
+PUT {{host}}/api/admin/users/{{someUserId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "email": "",
+  "comment": "checked by admin",
+  "isApproved": true
+}
+
+### U8. Unlock   [Add User: update]
+POST {{host}}/api/admin/users/{{someUserId}}/unlock
+Authorization: Bearer {{adminToken}}
+
+### U9. Delete (the user, its member role links and password log; desktop UserInRoles stay)   [Add User: delete]
+DELETE {{host}}/api/admin/users/{{someUserId}}
+Authorization: Bearer {{adminToken}}
+
+### U10. Companies and the "member" role for the add form   [Add User: read]
+GET {{host}}/api/admin/users/create-options
+Authorization: Bearer {{adminToken}}
+
+### U11. Add a member user (the employee must exist in the company database)   [Add User: create]
+POST {{host}}/api/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "userName": "smokemember",
+  "email": "smokemember@example.com",
+  "password": "Abcdef1@x",
+  "confirmPassword": "Abcdef1@x",
+  "companyId": 76,
+  "roleId": "00000000-0000-0000-0000-000000000000",
+  "employeeId": "CAP-116",
+  "isApproved": false
+}
+
+### U12. Invalid credential report of the admin's company (no passwords)   [menu: Invalid Credential Report]
+GET {{host}}/api/admin/invalid-credentials?user=&dateFrom=2026-01-01&dateTo=2026-12-31&sort=LoginAttemptDate&desc=true&page=1
+Authorization: Bearer {{adminToken}}
+
+###########################################################################################################
+### ADMIN PASSWORD (step 2)   -  api/admin/auth
+###########################################################################################################
+
+@adminNewPassword = Newer@5678
+
+### P1. Change the password (logged in as admin; the current one is checked; all logins of the admin end afterwards)
+POST {{host}}/api/admin/auth/change-password
+Authorization: Bearer {{adminVerify.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{adminPassword}}",
+  "newPassword": "{{adminNewPassword}}",
+  "confirmPassword": "{{adminNewPassword}}"
+}
+
+### P2. Forgot / expired password: user name -> challengeId + channels
+# @name adminForgot
+POST {{host}}/api/admin/auth/forgot/start
+Content-Type: application/json
+
+{
+  "userName": "{{adminUser}}"
+}
+
+### P3. Send the code to the e-mail / mobile of the admin account
+POST {{host}}/api/admin/auth/forgot/send
+Content-Type: application/json
+
+{
+  "challengeId": "{{adminForgot.response.body.$.challengeId}}",
+  "channel": "Email"
+}
+
+### P4. Verify the code -> resetRequestId (valid 30 minutes, once)
+# @name adminForgotVerify
+POST {{host}}/api/admin/auth/forgot/verify
+Content-Type: application/json
+
+{
+  "challengeId": "{{adminForgot.response.body.$.challengeId}}",
+  "code": "{{adminOtpCode}}"
+}
+
+### P5. Set the new password
+POST {{host}}/api/admin/auth/reset-password
+Content-Type: application/json
+
+{
+  "resetRequestId": "{{adminForgotVerify.response.body.$.resetRequestId}}",
+  "newPassword": "{{adminNewPassword}}",
+  "confirmPassword": "{{adminNewPassword}}"
+}
+
+###########################################################################################################
+### ROLES, COMPANIES, MENUS, ROLE PERMISSIONS (step 3)   -  api/admin
+###########################################################################################################
+
+### R1. Sidebar menu of the admin's role
+GET {{host}}/api/admin/menu
+Authorization: Bearer {{adminToken}}
+
+### R2. Roles / create / delete (roles.aspx)   [menu: Role Management]
+GET {{host}}/api/admin/roles
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/roles
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "roleName": "TestRole" }
+
+###
+DELETE {{host}}/api/admin/roles?roleName=TestRole
+Authorization: Bearer {{adminToken}}
+
+### R3. Companies (AddConpanies.aspx)   [menu: Add Company]
+GET {{host}}/api/admin/companies
+Authorization: Bearer {{adminToken}}
+
+### R4. Web menu catalogue / role web menu matrix   [menus: Web Menu, Role Web Menu]
+GET {{host}}/api/admin/menu-catalogue
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/role-web-menus?roleId=00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{adminToken}}
+
+### R5. Web events, user role assignment, role web reports
+GET {{host}}/api/admin/web-events
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/user-role-assignment
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/role-web-reports?roleId=00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{adminToken}}
+
+###########################################################################################################
+### SUPER ADMIN, REPORT ACCESS, UPLOAD HEADER (step 3b)   -  api/admin
+###########################################################################################################
+
+### S1. Super admins (no menu flag in the legacy)
+GET {{host}}/api/admin/super-admin
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/super-admin
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "id": null, "userName": "ADMIN", "domain": "BCSHRS1", "isActive": true }
+
+### S2. Payroll report access of the admin's own company   [menu: Payroll Report Access: read / create]
+GET {{host}}/api/admin/payroll-report-access
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/payroll-report-access
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "payslip": true, "employeeDetails": true, "investmentLetter": false, "taxComputationMonthly": true, "taxComputationYearly": true,
+  "pfCertificate": false, "salaryCertificate": false, "costToTheCompany": false, "pdf": false, "recognizedPf": false }
+
+### S3. Monthly report access   [menu: Monthly Payroll Report Access]
+GET {{host}}/api/admin/monthly-payroll-report-access
+Authorization: Bearer {{adminToken}}
+
+### "Disable" + a month ("Aug-2026" or "2026-08") saves 202608; "Enable all" saves 0; a month that does not parse saves 0
+POST {{host}}/api/admin/monthly-payroll-report-access
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "monthlyAccess": "Disable", "month": "Aug-2026", "monthNo": 3 }
+
+### S4. Upload header / footer / signature / logo (multipart; only the page flag of menu Upload Header is needed)
+POST {{host}}/api/admin/upload-header
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=X
+
+--X
+Content-Disposition: form-data; name="imageType"
+
+Header
+--X
+Content-Disposition: form-data; name="file"; filename="logo.png"
+Content-Type: image/png
+
+< ./logo.png
+--X--
+
+###########################################################################################################
+### EMPLOYEE BASIC INFO, read side (step 4a)   -  api/admin/employee-basic-info   [menu: Employee Basic Info]
+###########################################################################################################
+
+### E1. Employees of the company of the token
+GET {{host}}/api/admin/employee-basic-info/employees
+Authorization: Bearer {{adminToken}}
+
+### E2. Drop-down lists
+GET {{host}}/api/admin/employee-basic-info/job-spaces?spaceType=Dept
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/designations?spaceType=Dept&jobSpace=Common%20%3E%3E%20NI
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/location?designation=Project%20Manager
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/cost-center?designation=Project%20Manager
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/emp-categories
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/salary-circles
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-basic-info/access-info
+Authorization: Bearer {{adminToken}}
+
+### E3. Save an employee (the whole legacy object; take it from E1 and change a field)   [menu: Employee Basic Info: create / update]
+POST {{host}}/api/admin/employee-basic-info/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "employeeCode": "10031433", "employeeName": "Marko Olavi Lius", "employeeNationality": "Bangladeshi", "employeeRemarks": "..." }
+
+### E4. Salary circles / tax zones / banks / branches   [menu: Employee Basic Info: create / update / delete]
+POST {{host}}/api/admin/employee-basic-info/salary-circles
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "salaryCircle": "Circle - New", "salaryCircleOld": "" }
+
+###
+DELETE {{host}}/api/admin/employee-basic-info/salary-circles?salaryCircle=Circle%20-%20New
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/employee-basic-info/banks
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "bankName": "Test Bank", "description": "test", "bankNameOld": "" }
+
+###
+POST {{host}}/api/admin/employee-basic-info/bank-branches
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "bankName": "Test Bank", "branchName": "Main", "description": "", "branchNameOld": "" }
+
+###########################################################################################################
+### EMPLOYEE JOB INFO (step 4c)   -  api/admin/employee-job-info   [menu: Employee Job Info]
+###########################################################################################################
+
+### J1. Current job info of the employees / drop-down lists
+GET {{host}}/api/admin/employee-job-info/employees
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-job-info/job-spaces?spaceType=Dept
+Authorization: Bearer {{adminToken}}
+
+### J2. Earnings and deductions of an employee (the shape of the save body)
+GET {{host}}/api/admin/employee-job-info/earnings?code=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/employee-job-info/deduction?code=10031433
+Authorization: Bearer {{adminToken}}
+
+### J3. Save (AddJobInfo): any of transfer / earnings / deduction; "transfer.empCode" is always needed   [Create or Update]
+POST {{host}}/api/admin/employee-job-info/job-info
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "addTransfer": true,
+  "transfer": { "empCode": "10031433", "desig": "Cost & Progress Manager", "wsType": "Dept", "wsName": "Common >> NI", "wsCode": "001", "jobCode": "0001",
+                "grade": "11", "gradeCategory": "General", "gradeStep": "11", "actType": "Transfer", "rmk": "", "actDate": "2026-11-01T00:00:00", "effDate": "2026-11-02T00:00:00" },
+  "addEarning": false,
+  "addDeduction": false,
+  "grossSalary": 0
+}
+
+###########################################################################################################
+### REPORT FOUNDATION (step 5.0)   -  api/admin/reports   [menu: Salary Sheet (loaders)]
+###########################################################################################################
+
+### RP1. Company information of the login (income year, report switches, captions, number of months)
+GET {{host}}/api/admin/reports/company
+Authorization: Bearer {{adminToken}}
+
+### RP2. Loaders of the selection page
+GET {{host}}/api/admin/reports/filters/income-years
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/filters/current-month
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/filters/currencies
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/filters/cost-centers
+Authorization: Bearer {{adminToken}}
+
+### RP3. Which report buttons the role may use
+GET {{host}}/api/admin/reports/access
+Authorization: Bearer {{adminToken}}
+
+### RP4. The period limit of the selection page (CalculateLimit)
+GET {{host}}/api/admin/reports/limit?from=Jan-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+###########################################################################################################
+### VERTICAL REPORTS (step 5.1)   -  api/admin/reports   [report events: Vertical Costcenter Summary / Vertical Employee Details]
+###########################################################################################################
+
+### V1. Vertical cost-centre summary of a period (from / to = the two date boxes)
+GET {{host}}/api/admin/reports/vertical-cost-center-summary?from=Jun-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+### V2. Vertical employee report of a period
+GET {{host}}/api/admin/reports/vertical-employee?from=Jan-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+###########################################################################################################
+### SALARY SHEET VIEWER (step 5.2)   -  api/admin/reports/salary-sheet   [report events 10-18, 23]
+###########################################################################################################
+
+### S1. All employees, one month (currency from the currencies loader)
+GET {{host}}/api/admin/reports/salary-sheet?reportId=2&from=Jun-2016&to=Jun-2016&currency=BDT
+Authorization: Bearer {{adminToken}}
+
+### S2. One employee, months in a row
+GET {{host}}/api/admin/reports/salary-sheet?reportId=1&from=Jan-2016&to=Jun-2016&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+### S3. Cost centre / summary / location / division / local / expatriate / segregated tax
+GET {{host}}/api/admin/reports/salary-sheet?reportId=3&from=Jun-2016&to=Jun-2016&costCenterCode=7461044&costCenterName=7461044&currency=BDT
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/salary-sheet?reportId=7&from=Jun-2016&to=Jun-2016&divisionCode=001&divisionName=Common&empCat=Permanent&sortOrder=true
+Authorization: Bearer {{adminToken}}
+
+### S4. Cost-centre viewer (all cost centres) and location + cost-centre summary   [report events 12 / 22]
+GET {{host}}/api/admin/reports/cost-center-detailed?from=Jun-2016&to=Jun-2016&currency=BDT
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/location-costcenter-summary?from=Jun-2016&to=Jun-2016&empCat=Permanent
+Authorization: Bearer {{adminToken}}
+
+### S5. Cost analysis (variance report): end month minus start month   [menu: Cost Analysis Report]
+GET {{host}}/api/admin/reports/cost-analysis/defaults
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/reports/cost-analysis?from=May-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+### S6. Section 50 report (income year from the income-years loader)   [report event: Section 50 Report]
+GET {{host}}/api/admin/reports/section-50?from=Jun-2016&to=Jun-2016&incomeYear=2015-2016
+Authorization: Bearer {{adminToken}}
+
+### S7. Section 50 mapping editor (salary component -> Section 50 number)   [menu: Section 50 Mapping: read / create or update]
+GET {{host}}/api/admin/section50-mapping
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/section50-mapping
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+[ { "componentCode": "00", "section150": 5 }, { "componentCode": "01", "section150": 7 } ]
+
+###
+### S8. Change Report (audit log of the month)   [menu: Change Report 30: read; approve + add comment need create or update]
+### Month = month NAME ("June"); incomeYear = "2016-2017" (from the income-years loader); eventType A = new employees, M = changed employees
+GET {{host}}/api/admin/audit-log-report/access-info
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/audit-log-report/income-years
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/audit-log-report/months
+Authorization: Bearer {{adminToken}}
+
+###
+# status: ok | noRecord | awaitingApproval (the company's current month); approved = the rows come from the archive (already approved)
+GET {{host}}/api/admin/audit-log-report/report?eventType=M&incomeYear=2016-2017&month=June
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/audit-log-report/report?eventType=A&incomeYear=2016-2017&month=June
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/audit-log-report/comments?eventType=M&incomeYear=2016-2017&month=June
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/audit-log-report/comments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "eventType": "M", "incomeYear": "2016-2017", "month": "June", "comment": "Checked" }
+
+###
+# Approve = copy the month's rows to the archive (200 { approved: true }, or 400 "Report Archive failed." when no row)
+POST {{host}}/api/admin/audit-log-report/approve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "eventType": "M", "incomeYear": "2016-2017", "month": "June" }
+
+###########################################################################################################
+### SALARY WORKFLOW (step 6)   -  api/admin/salary-workflow    [report event: Salary Creation 24 / Reviewer 25 / Approver 26, CanRead]
+###########################################################################################################
+
+### W1. Salary Creation - summary of the month (the month of "from" must have a TT_PAYROLL_HISTORY row "Create")
+GET {{host}}/api/admin/salary-workflow/creation?from=Jun-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+### W2. Salary Creation - Request a review (mail to the users whose role has CanCreate on event 25; status -> Requested)
+POST {{host}}/api/admin/salary-workflow/creation/request
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "from": "Jun-2016", "to": "Jun-2016", "remarks": "Please review the June payroll" }
+
+### W3. Salary Reviewer - summary (the payroll row must be "Requested")   [report event: Salary Reviewer 25]
+GET {{host}}/api/admin/salary-workflow/review?from=Jun-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+### W4. Salary Reviewer - Approve (row -> Reviewed, mail to the approvers = CanCreate on event 26)
+POST {{host}}/api/admin/salary-workflow/review/approve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "from": "Jun-2016", "to": "Jun-2016", "remarks": "Checked" }
+
+### W5. Salary Reviewer - Reject (row -> Reprocess, status false, mail to the creators = CanCreate on event 24)
+POST {{host}}/api/admin/salary-workflow/review/reject
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "from": "Jun-2016", "to": "Jun-2016", "remarks": "Please recheck the overtime" }
+
+### W6. Salary Approver - summary (the payroll row must be "Reviewed")   [report event: Salary Approver 26]
+GET {{host}}/api/admin/salary-workflow/approval?from=Jun-2016&to=Jun-2016
+Authorization: Bearer {{adminToken}}
+
+### W7. Salary Approver - Approve (row -> Approved; mail to the creators = CanCreate on event 24 and the reviewers = event 25)
+POST {{host}}/api/admin/salary-workflow/approval/approve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "from": "Jun-2016", "to": "Jun-2016", "remarks": "Approved" }
+
+### W8. Salary Approver - Reject (row -> Reprocess, status false)
+POST {{host}}/api/admin/salary-workflow/approval/reject
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "from": "Jun-2016", "to": "Jun-2016", "remarks": "Please correct the arrears" }
+
+### W9. Payroll History (menu Payroll History 48: read)
+GET {{host}}/api/admin/payroll-history?page=1&pageSize=25
+Authorization: Bearer {{adminToken}}
+
+### W10. Payroll History - one row in detail (a row of another company: 404)
+GET {{host}}/api/admin/payroll-history/1
+Authorization: Bearer {{adminToken}}
+
+###########################################################################################################
+### EXCEL UPLOAD (step 6.4)   -  api/admin/upload-excel    [menu: Upload Excel 31: read to upload/read, create or update to save]
+###########################################################################################################
+
+### X1. Drop-down lists
+GET {{host}}/api/admin/upload-excel/info-types
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/upload-excel/fields?infoType=Deduction
+Authorization: Bearer {{adminToken}}
+
+### X2. Upload the workbook (.xls / .xlsx, 5 MB) -> uploadId + worksheet names
+# @name excelUpload
+POST {{host}}/api/admin/upload-excel/upload
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=----bcshrs
+
+------bcshrs
+Content-Disposition: form-data; name="file"; filename="employees.xlsx"
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+< ./employees.xlsx
+------bcshrs--
+
+### X3. Read one value per employee (columns count from 1)
+POST {{host}}/api/admin/upload-excel/read
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "uploadId": "{{excelUpload.response.body.$.uploadId}}", "workSheetName": "Sheet1", "infoType": "Basic Information", "fieldName": "EmployeeRemarks", "employeeCodeCol": 1, "valueCol": 2 }
+
+### X4. Save what was read (one transaction; the audit log gets a row per changed value)
+POST {{host}}/api/admin/upload-excel/save
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "uploadId": "{{excelUpload.response.body.$.uploadId}}" }
+
+### X5. New employees from the 131-column template
+POST {{host}}/api/admin/upload-excel/read-new-employee
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "uploadId": "{{excelUpload.response.body.$.uploadId}}", "workSheetName": "Sheet1" }
+
+###
+POST {{host}}/api/admin/upload-excel/save-new-employee
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "uploadId": "{{excelUpload.response.body.$.uploadId}}" }
+
+
+###########################################################################################################
+### MEMBER REPORTS (step 7)   -  api/member/reports    [member token only; company / employee come from the token]
+###########################################################################################################
+
+### Y1. Payslip (7.1) - incomeYear "2015-2016", month 1-12; answers HTML (text/html)
+GET {{host}}/api/member/reports/payslip?incomeYear=2015-2016&month=6
+Authorization: Bearer {{memberToken}}
+
+### Y1b. Payslip as a tagged PDF (QuestPDF) - the same data as Y1; 409 {message} for the three legacy messages
+GET {{host}}/api/member/reports/payslip.pdf?incomeYear=2015-2016&month=6
+Authorization: Bearer {{memberToken}}
+
+
+###########################################################################################################
+### ADMIN HOME PAGE REPORTS (step 7 A)   -  api/admin/home-reports    [desktop token; role CanRead of the report event]
+### scope type: 1 single, 2 all, 3 department (value = name), 4 costcenter (value = code), 5 employee category
+###########################################################################################################
+
+### H1. Page load: income years, months, PF years, departments, cost centers, categories
+GET {{host}}/api/admin/home-reports/filters
+Authorization: Bearer {{adminToken}}
+
+### H2. Employee picker (first 1000 by code)
+GET {{host}}/api/admin/home-reports/employees?type=3&value=CARE
+Authorization: Bearer {{adminToken}}
+
+### H3. Payslip - list of the scope with salary in the month (one page per employee in the UI)
+GET {{host}}/api/admin/home-reports/payslip/employees?incomeYear=2015-2016&month=6&type=3&value=CARE
+Authorization: Bearer {{adminToken}}
+
+### H4. Payslip of one employee (HTML; shows the unapproved month, says CONFIDENTIAL)
+GET {{host}}/api/admin/home-reports/payslip?incomeYear=2015-2016&month=6&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+### H5. Same payslip as a tagged PDF
+GET {{host}}/api/admin/home-reports/payslip.pdf?incomeYear=2015-2016&month=6&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+### H6. Print: every payslip of the scope in one page
+GET {{host}}/api/admin/home-reports/payslip/print?incomeYear=2015-2016&month=6&type=4&value=7461046
+Authorization: Bearer {{adminToken}}
+
+
+### Y2. Member: personal details (HTML) and PDF
+GET {{host}}/api/member/reports/employee-details
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/employee-details.pdf
+Authorization: Bearer {{memberToken}}
+
+### H7. Admin: code box lookup (name, designation) for "Single Employee"
+GET {{host}}/api/admin/home-reports/employee/10031433
+Authorization: Bearer {{adminToken}}
+
+### H8. Admin: personal details of one employee (HTML / PDF)
+GET {{host}}/api/admin/home-reports/employee-details?empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/employee-details.pdf?empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+### H9. Admin: print the details of the scope (only type=2 works - legacy bug kept for 3/4/5)
+GET {{host}}/api/admin/home-reports/employee-details/print?type=2
+Authorization: Bearer {{adminToken}}
+
+### H10. Print as ONE PDF (a page per employee of the scope, legacy layout) - what "Print all pages" opens
+GET {{host}}/api/admin/home-reports/payslip/print.pdf?incomeYear=2015-2016&month=6&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/employee-details/print.pdf?type=2
+Authorization: Bearer {{adminToken}}
+
+
+### Y3. Member: investment letter (HTML / PDF) - needs the role "member" event 6 and the company switch investment_letter
+GET {{host}}/api/member/reports/investment-letter?incomeYear=2015-2016
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/investment-letter.pdf?incomeYear=2015-2016
+Authorization: Bearer {{memberToken}}
+
+### H11. Admin: investment letter - employees of a scope, one employee (HTML / PDF), print as HTML / as ONE PDF
+GET {{host}}/api/admin/home-reports/investment/employees?incomeYear=2015-2016&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/investment?incomeYear=2015-2016&empCode=61339189
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/investment.pdf?incomeYear=2015-2016&empCode=61339189
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/investment/print?incomeYear=2015-2016&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/investment/print.pdf?incomeYear=2015-2016&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+
+### Y0. Member home: the lists, the buttons (flags) and the notification - what the member page needs when it opens (role member / Manager)
+GET {{host}}/api/member/reports/home
+Authorization: Bearer {{memberToken}}
+
+
+### Y4. Member: yearly tax computation (HTML / PDF) - role member event 5 + the company switch tax_computation_yearly
+GET {{host}}/api/member/reports/tax-computation/yearly?incomeYear=2014-2015
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/tax-computation/yearly.pdf?incomeYear=2014-2015
+Authorization: Bearer {{memberToken}}
+
+### H12. Admin: yearly tax computation - employees of a scope, one employee (HTML / PDF; income years before 2022 use the older builder), print as HTML / as ONE PDF
+GET {{host}}/api/admin/home-reports/tax-yearly/employees?incomeYear=2014-2015&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-yearly?incomeYear=2014-2015&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-yearly.pdf?incomeYear=2014-2015&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-yearly/print?incomeYear=2014-2015&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-yearly/print.pdf?incomeYear=2014-2015&type=3&value=OML
+Authorization: Bearer {{adminToken}}
+
+
+### Y5. Member: monthly tax computation (HTML / PDF) - role member event 3 + the company switch tax_computation_monthly
+GET {{host}}/api/member/reports/tax-computation/monthly?incomeYear=2014-2015&month=6
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/tax-computation/monthly.pdf?incomeYear=2014-2015&month=6
+Authorization: Bearer {{memberToken}}
+
+### H13. Admin: monthly tax computation - employees (the payslip list), one employee (HTML / PDF), print as HTML / as ONE PDF (the print follows the PAYSLIP flag; scope 5 = everybody, as the legacy)
+GET {{host}}/api/admin/home-reports/tax-monthly/employees?incomeYear=2014-2015&month=6&type=2
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-monthly?incomeYear=2014-2015&month=6&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-monthly.pdf?incomeYear=2014-2015&month=6&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-monthly/print?incomeYear=2014-2015&month=6&type=2
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/tax-monthly/print.pdf?incomeYear=2014-2015&month=6&type=2
+Authorization: Bearer {{adminToken}}
+
+
+### Y6. Member: salary certificate (HTML / PDF) - role member event 6 + the company switch salary_certificate
+GET {{host}}/api/member/reports/salary-certificate?incomeYear=2014-2015
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/salary-certificate.pdf?incomeYear=2014-2015
+Authorization: Bearer {{memberToken}}
+
+### H14. Admin: salary certificate - employees of a scope, one employee (HTML / PDF), print as HTML / as ONE PDF
+GET {{host}}/api/admin/home-reports/salary-certificate/employees?incomeYear=2014-2015&type=3&value=CT
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/salary-certificate?incomeYear=2014-2015&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/salary-certificate.pdf?incomeYear=2014-2015&empCode=10031433
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/salary-certificate/print?incomeYear=2014-2015&type=3&value=CT
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/salary-certificate/print.pdf?incomeYear=2014-2015&type=3&value=CT
+Authorization: Bearer {{adminToken}}
+
+
+### Y7. Member: PF certificate (HTML / PDF) - role member event 7 + the company switch pf_certificate; pfYear as the Home list has it, month 1-12
+GET {{host}}/api/member/reports/pf-certificate?pfYear=2012-2013&month=6
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/pf-certificate.pdf?pfYear=2012-2013&month=6
+Authorization: Bearer {{memberToken}}
+
+### H15. Admin: PF certificate - employees of a scope (salary data in the PF period), one employee (HTML / PDF), print as HTML / as ONE PDF (scope 5 = everybody, as the legacy)
+GET {{host}}/api/admin/home-reports/pf-certificate/employees?pfYear=2012-2013&month=6&type=3&value=NI
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/pf-certificate?pfYear=2012-2013&month=6&empCode=61275850
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/pf-certificate.pdf?pfYear=2012-2013&month=6&empCode=61275850
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/pf-certificate/print?pfYear=2012-2013&month=6&type=3&value=NI
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/pf-certificate/print.pdf?pfYear=2012-2013&month=6&type=3&value=NI
+Authorization: Bearer {{adminToken}}
+
+
+### Y8. Member: cost to the company = reimbursement of expense claims (HTML / PDF) - role member event 3 (the monthly tax flag!) + the company switch costtothecompany; no month gate
+GET {{host}}/api/member/reports/cost-to-the-company?incomeYear=2010-2011&month=3
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/cost-to-the-company.pdf?incomeYear=2010-2011&month=3
+Authorization: Bearer {{memberToken}}
+
+### H16. Admin: cost to the company - employees of a scope (cash above 0 in the month), one employee (HTML / PDF), print as HTML / as ONE PDF (scope 5 = everybody, as the legacy)
+GET {{host}}/api/admin/home-reports/cost-to-the-company/employees?incomeYear=2010-2011&month=3&type=2
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/cost-to-the-company?incomeYear=2010-2011&month=3&empCode=OCC-101
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/cost-to-the-company.pdf?incomeYear=2010-2011&month=3&empCode=OCC-101
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/cost-to-the-company/print?incomeYear=2010-2011&month=3&type=2
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/cost-to-the-company/print.pdf?incomeYear=2010-2011&month=3&type=2
+Authorization: Bearer {{adminToken}}
+
+
+### Y9. Member: "Others  Reports" - the PDF files HR published for me (list) and one file - role member event 9 (PDF Report) + the company switch pdf
+GET {{host}}/api/member/reports/pdfs
+Authorization: Bearer {{memberToken}}
+
+###
+GET {{host}}/api/member/reports/pdfs/476/file
+Authorization: Bearer {{memberToken}}
+
+### H17. Admin: "Others  Reports" - the PDF files of ONE employee of the company (list) and one file - role event 9 (action name "PDF Report")
+GET {{host}}/api/admin/home-reports/pdfs?empCode=61395089
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/home-reports/pdfs/476/file
+Authorization: Bearer {{adminToken}}
+
+
+### C1. Component Mgmt 8.1: Salary Component Group (menu 36: read / create or update / delete). id 0 = create, an id = update that row. The delete of this page deletes the DEDUCTION group of the same id (legacy bug kept)
+GET {{host}}/api/admin/salary-component-groups
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/salary-component-groups
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "id": 0, "groupId": "ZZ1", "groupName": "Test group" }
+
+###
+POST {{host}}/api/admin/salary-component-groups/delete
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "groupId": "ZZ1" }
+
+
+### C2. Component Mgmt 8.2: Salary Component Sorting (menu 37: read / create or update). Components of the company's current income year with Sub Code, SL, Group
+GET {{host}}/api/admin/salary-components/sorting
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/salary-components/sorting
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "components": [ { "componentCode": "00", "componentName": "Basic Salary", "sortName": "Basic", "subCode": "00", "sl": 1, "groupId": "02" } ] }
+
+### C3. Component Mgmt 8.2: Salary Component Mapping (menu 37). groupId = the group whose components are ticked; the save replaces the group's components
+GET {{host}}/api/admin/salary-components/mapping?groupId=02
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/salary-components/mapping
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "groupId": "02", "componentCodes": [ "01" ] }
+
+
+### C4. Component Mgmt 8.3: Deduction Component Group (menu 38: read / create or update / delete). Same body as C1; this delete removes the DEDUCTION group of the company
+GET {{host}}/api/admin/deduction-component-groups
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/deduction-component-groups
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "id": 0, "groupId": "ZZ1", "groupName": "Test deduction group" }
+
+###
+POST {{host}}/api/admin/deduction-component-groups/delete
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "groupId": "ZZ1" }
+
+
+### C5. Component Mgmt 8.4: Deduction Sorting + Mapping (menu 39: read / create or update). Same bodies as C2 / C3; the components are D01 ... D26 of the company
+GET {{host}}/api/admin/deduction-components/sorting
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/deduction-components/sorting
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "components": [ { "componentCode": "D01", "componentName": "Income Tax", "sortName": "Income Tax", "subCode": "D01", "sl": 1, "groupId": "01" } ] }
+
+###
+GET {{host}}/api/admin/deduction-components/mapping?groupId=01
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/deduction-components/mapping
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "groupId": "01", "componentCodes": [ "D01" ] }
+
+
+### C6. Component Mgmt 8.5: Instant Message (menu 41: read / create or update). type 2 = all, 3 = department name, 4 = cost centre code. Needs RobiSms:Username / Password / From in user-secrets (or Otp:UseLogSender for a dry run)
+GET {{host}}/api/admin/instant-message/filters
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/instant-message/employees?type=3&value=HR
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/instant-message/send
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "employeeCodes": [ "10031433" ], "message": "Hello" }
+
+
+### C7. Others 9.1: PF Year (menus 49 / 51: either one). GET = the current year; POST = create the first year; POST next = the next year + a balance row for every employee (one transaction, can take a while)
+GET {{host}}/api/admin/pf-year
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/pf-year
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "startMonth": 7, "startYear": 2025, "endMonth": 6, "endYear": 2026 }
+
+###
+POST {{host}}/api/admin/pf-year/next
+Authorization: Bearer {{adminToken}}
+
+
+### C8. Others 9.2: PF Balance Upload (menus 50 / 52: either one). item = CompanyPrincipal | CompanyProfit | EmployeePrincipal | EmployeeProfit; empCol / valueCol are 1-based column numbers
+GET {{host}}/api/admin/pf-balance-upload
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/pf-balance-upload/read
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=pf
+
+--pf
+Content-Disposition: form-data; name="worksheet"
+
+Sheet1
+--pf
+Content-Disposition: form-data; name="empCol"
+
+1
+--pf
+Content-Disposition: form-data; name="valueCol"
+
+2
+--pf
+Content-Disposition: form-data; name="file"; filename="pf.xlsx"
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+< ./pf.xlsx
+--pf--
+
+###
+POST {{host}}/api/admin/pf-balance-upload/save
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "item": "CompanyProfit", "pfYear": "2012-2013", "rows": [ { "code": "10031433", "amount": 100.5 } ] }
+
+
+### C9. Others 9.3: Profit Upload (menu 53: read / create or update). item = CompanyProfit | EmployeeProfit; month = 1..12. read = the same multipart form as C8
+GET {{host}}/api/admin/pf-profit-upload
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/api/admin/pf-profit-upload/save
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "item": "CompanyProfit", "pfYear": "2012-2013", "month": 7, "rows": [ { "code": "10031433", "amount": 100.5 } ] }
+
+
+### U1. User Control lists (new): by name (menu 14 or 16), active (menu 15, as the legacy), online (19), locked out (20). Same answer as GET /api/admin/users
+GET {{host}}/api/admin/users/by-name?letter=A&page=1&pageSize=20
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/users/active?status=inactive
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/users/online
+Authorization: Bearer {{adminToken}}
+
+###
+GET {{host}}/api/admin/users/locked
+Authorization: Bearer {{adminToken}}
+
+
+### M10. Member Contact Us (member token). Mails the comment to hrpack@omeralpg.com (Contact:To), subject "Mail from {employee} of {company}", Reply-To = the member's e-mail. 140 characters at most
+POST {{host}}/api/member/contact
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{ "message": "Please call me about my salary." }
+
+
+### P1. Public Help (QuickContact), no token. First get a captcha: GET /api/auth/register/captcha -> { challengeId, question: "2 + 3 = ?" }. The comment may have letters, digits, space, dot and underscore only
+POST {{host}}/api/public/quick-contact
+Content-Type: application/json
+
+{ "userNameOrEmail": "faridsikder", "phoneNumber": "01711111111", "comment": "Cannot log in to the site.", "captchaChallengeId": "{{captchaId}}", "captchaAnswer": "5" }
+
+
+### M11. Member Add Mobile No. (member token). GET: the current number when it matches the rule. PUT: ^(?:\+88|01)?(?:\d{11}|\d{13})$ else "Invalid mobile number."
+GET {{host}}/api/member/profile/mobile
+Authorization: Bearer {{memberToken}}
+
+###
+PUT {{host}}/api/member/profile/mobile
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{ "mobile": "01711000111" }
+
+
+### M12. Member Change UserName (member token). The name is trimmed, script tags removed, stored like the sign-up does. Taken or empty = "Try again.."
+GET {{host}}/api/member/profile/username-available?name=newname
+Authorization: Bearer {{memberToken}}
+
+###
+PUT {{host}}/api/member/profile/username
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{ "userName": "newname" }
+
+###############################################################################
+# Security layer (2026-12-01): rate limits. Send this 11 times within 10 minutes: the 11th answers
+# 429 { "message": "Too many requests. Please wait a few minutes and try again." } with Retry-After.
+# Another user name from the same PC still works (the limit is per account). Settings: RateLimit:* in appsettings.
+# Every answer also carries X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Content-Security-Policy.
+###############################################################################
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "ratelimit.demo", "password": "wrong" }

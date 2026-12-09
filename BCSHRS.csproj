@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>3affae15-2bee-4423-84da-a887e260ab89</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ExcelDataReader.DataSet" Version="3.9.0" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- The services sit in folders named after the legacy class that held their logic, and each folder is its own namespace
+       (BCSHRS.Services.ReportManager ...). They are imported for the whole project here, so a file needs no using line for them.
+       BCSHRS-ASPDOTNETCore.Tests imports the same list. -->
+  <ItemGroup>
+    <Using Include="BCSHRS.Services.AuditLogManager" />
+    <Using Include="BCSHRS.Services.CustomMembershipProvider" />
+    <Using Include="BCSHRS.Services.DesktopProvider" />
+    <Using Include="BCSHRS.Services.EmployeeBasicInfoManager" />
+    <Using Include="BCSHRS.Services.EmployeeJobDB" />
+    <Using Include="BCSHRS.Services.New" />
+    <Using Include="BCSHRS.Services.PFManager" />
+    <Using Include="BCSHRS.Services.RecoverPasswordManager" />
+    <Using Include="BCSHRS.Services.ReportManager" />
+    <Using Include="BCSHRS.Services.SalaryComponentManager" />
+    <Using Include="BCSHRS.Services.SalarySheetManager" />
+    <Using Include="BCSHRS.Services.SMSManager" />
+    <Using Include="BCSHRS.Services.UploadExcelManager" />
+    <Using Include="BCSHRS.Services.UserManager" />
+    <Using Include="BCSHRS.Services.Utility" />
+    <!-- Inside BCSHRS.Services.* the folder namespace "UserManager" hides ASP.NET Identity's UserManager<T>, so the services name it by this alias. -->
+    <Using Include="Microsoft.AspNetCore.Identity.UserManager&lt;BCSHRS.Data.AppUser&gt;" Alias="IdentityUserManager" />
+  </ItemGroup>
+
+</Project>
