@@ -1,0 +1,268 @@
+@import 'tailwindcss';
+@import 'bootstrap-icons/font/bootstrap-icons.css';
+
+/* Dark mode is driven by data-theme="dark" on <html> (same idea as Laravel's data-bs-theme). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Design tokens — ported from Laravel css/base/variables.css and css/theme/dark-theme.css */
+:root {
+  --brand: #4f46e5;
+  --brand-dark: #3730a3;
+  --brand-soft: #eef0fd;
+  --brand-ink: #4f46e5;                  /* brand colour used as TEXT: 4.5:1 on every surface */
+  --bg: #f5f6fb;
+  --surface: #ffffff;
+  --surface-2: #f8f9fc;
+  --border: #e5e7eb;
+  --field-border: #767676;               /* input borders: 4.5:1 on white and on the page (WCAG 1.4.11 needs 3:1) */
+  --border-soft: #eef0f4;
+  --text: #1f2937;
+  --muted: #596070;
+  --table-head: #1e625a;
+  --report-btn: #0e7490;
+  --report-btn-hover: #0b5d73;
+  --sidebar-w: 270px;
+  --rail-w: 64px;                        /* the icon-only menu */
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --brand-soft: #232852;
+  --brand-ink: #a5b4fc;
+  --bg: #0e111c;
+  --surface: #171b2b;
+  --surface-2: #1f2438;
+  --border: #2a3047;
+  --field-border: #7d859b;               /* input borders: 4.6:1 on the dark surface (WCAG 1.4.11 needs 3:1) */
+  --border-soft: #2a3047;
+  --text: #e6e8f0;
+  --muted: #a3a9bd;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-line-soft: var(--border-soft);
+  --color-field: var(--field-border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-thead: var(--table-head);
+  --color-report: var(--report-btn);
+  --color-report-hover: var(--report-btn-hover);
+  --font-sans: 'Poppins', system-ui, sans-serif;
+  /* WCAG 1.4.12 / design guide: body text line height of at least 1.5 (Tailwind's text-sm / text-xs are 1.43 / 1.33 by default) */
+  --text-xs--line-height: 1.5;
+  --text-sm--line-height: 1.5;
+  --text-base--line-height: 1.5;
+}
+
+html, body, #root { min-height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+
+@layer components {
+  .card { @apply rounded-xl border border-line-soft bg-surface shadow-sm; }
+  .form-label { @apply mb-1 block text-sm font-medium text-ink; }
+  .form-control {
+    /* WCAG 1.4.11 / 2.4.7: the focused border uses brand-ink (dark theme #a5b4fc, 8.6:1; light theme unchanged); outline-hidden (not outline-none) keeps a transparent outline that Windows forced-colors mode turns visible */
+    /* every input and select is the same slim height (32px, still above the WCAG 2.5.8 24px target); every .btn-* button is the same h-8; placeholder uses the muted text colour (4.5:1 in both themes) */
+    @apply h-8 w-full rounded-lg border border-field bg-surface px-3 py-1 text-sm text-ink outline-hidden transition
+      placeholder:text-muted focus:border-brand-ink focus:ring-2 focus:ring-brand/25 disabled:opacity-60;
+  }
+  /* a textarea keeps its rows height */
+  textarea.form-control { @apply h-auto py-1.5; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-8 py-0 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-brand { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-8 py-0 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 bg-report text-white hover:bg-report-hover; }
+  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-8 py-0 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 border border-line bg-surface text-ink hover:bg-surface-2; }
+  .btn-report { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-8 py-0 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 bg-report text-white hover:bg-report-hover; }
+  .btn-delete { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 h-8 py-0 text-sm font-medium text-red-600 shadow-sm transition hover:bg-red-50 hover:text-red-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300; }
+  .btn-delete.compact { @apply px-3; }
+  .btn-edit { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 h-8 py-0 text-sm font-medium text-amber-800 shadow-sm transition hover:bg-amber-100 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50; }
+  .btn-edit.compact { @apply px-3; }
+  .btn-reset { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-100 px-4 h-8 py-0 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-200 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700; }
+  .btn-reset.compact { @apply px-3; }
+  .btn-cancel { @apply inline-flex items-center justify-center gap-2 rounded-full border-2 border-red-500 bg-transparent px-5 h-8 py-0 text-sm font-medium text-red-600 transition hover:bg-red-50 hover:text-red-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-400 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300; }
+  .btn-cancel.compact { @apply px-4; }
+  .alert { @apply rounded-lg border px-3 py-2 text-sm; }
+  .alert-danger { @apply rounded-lg border px-3 py-2 text-sm border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300; }
+  .alert-success { @apply rounded-lg border px-3 py-2 text-sm border-green-300 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300; }
+  .alert-info { @apply rounded-lg border px-3 py-2 text-sm border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300; }
+  .field-error { @apply mt-1 text-xs text-red-600 dark:text-red-400; }
+}
+
+/* Legacy static pages (Terms, Privacy, About) — raw HTML copied from the Laravel content partials */
+.legal { color: var(--text); line-height: 1.7; font-size: 0.95rem; }
+.legal h2 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.legal h3 { font-size: 1.05rem; font-weight: 600; margin: 0.75rem 0 0.4rem; }
+.legal p, .legal div { margin-bottom: 0.75rem; }
+.legal ul { margin: 0.5rem 0 0.75rem 1.5rem; list-style: disc; }
+.legal ol { margin: 0.5rem 0 0.75rem 1.5rem; list-style: decimal; }
+.legal a { color: var(--brand-ink); text-decoration: underline; }
+.legal table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+.legal td, .legal th { border: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up .6s ease both; }
+@media (prefers-reduced-motion: reduce) { .fade-up { animation: none; } }
+
+/* BCSHRS colored wordmark (Laravel brand-logo.css) */
+.bcshrs-logo { display: flex; gap: 2px; font-weight: 700; letter-spacing: 1px; font-size: 1.4rem; }
+.bcshrs-logo span:nth-child(1) { color: #4f46e5; }
+.bcshrs-logo span:nth-child(2) { color: #0ea5e9; }
+.bcshrs-logo span:nth-child(3) { color: #10b981; }
+.bcshrs-logo span:nth-child(4) { color: #f59e0b; }
+.bcshrs-logo span:nth-child(5) { color: #ef4444; }
+.bcshrs-logo span:nth-child(6) { color: #8b5cf6; }
+
+/* Landing "Ready to see your payslip?" band: deep indigo -> brand indigo -> teal (the brand's two hues). White text on every stop is at least 5.3:1 (WCAG 1.4.3); same in light and dark mode. */
+.cta-gradient { background: linear-gradient(110deg, #1e1b4b 0%, #3730a3 50%, #0e7490 100%); color: #fff; }
+.cta-gradient a:focus-visible { outline-color: #fff; }
+
+/* WCAG 2.4.7 / 2.4.11: one clear keyboard focus mark for every control (inputs keep their own border + ring). 3:1 against light and dark surfaces. */
+a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible, [role='button']:focus-visible, [role='region']:focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+/* Skeleton loader: a grey block with a light band sweeping left to right (shimmer). Still when the user asks for less motion; not printed. */
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton { border-radius: 0.375rem; background: linear-gradient(90deg, var(--surface-2) 30%, var(--border) 50%, var(--surface-2) 70%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media print { .skeleton-wrap { display: none; } }
+
+/* 3D report cards (Salary Sheet Report): a raised, puffy tile with a solid edge under it, a glossy round icon and a pressed state. */
+:root { --c3d-top: #ffffff; --c3d-bottom: #eef1f8; --c3d-edge: #c9d0df; --c3d-gloss: rgba(255, 255, 255, 0.95); --c3d-drop: rgba(40, 55, 100, 0.2); }
+[data-theme='dark'] {
+  --c3d-top: #262d4a; --c3d-bottom: #1b2036; --c3d-edge: #0a0d18; --c3d-gloss: rgba(255, 255, 255, 0.09); --c3d-drop: rgba(0, 0, 0, 0.6); }
+
+.report-card {
+  position: relative; display: flex; width: 100%; align-items: flex-start; gap: 0.85rem; text-align: left;
+  margin-bottom: 0.4rem; padding: 1rem 1.1rem; border-radius: 1.25rem; border: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--c3d-top), var(--c3d-bottom));
+  box-shadow: inset 0 2px 0 var(--c3d-gloss), inset 0 -2px 0 rgba(0, 0, 0, 0.04), 0 5px 0 var(--c3d-edge), 0 14px 22px -6px var(--c3d-drop);
+  transition: translate 0.18s ease, box-shadow 0.18s ease;
+  animation: fade-up 0.45s ease both;
+}
+.report-card:hover:not(:disabled) {
+  translate: 0 -3px;
+  box-shadow: inset 0 2px 0 var(--c3d-gloss), inset 0 -2px 0 rgba(0, 0, 0, 0.04), 0 8px 0 var(--c3d-edge), 0 22px 30px -8px var(--c3d-drop);
+}
+.report-card:active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow: inset 0 2px 0 var(--c3d-gloss), inset 0 -1px 0 rgba(0, 0, 0, 0.04), 0 2px 0 var(--c3d-edge), 0 5px 10px -4px var(--c3d-drop);
+}
+.report-card:focus-visible { outline: 3px solid var(--report-btn); outline-offset: 3px; }
+.report-card:disabled { cursor: not-allowed; opacity: 0.6; box-shadow: inset 0 2px 0 var(--c3d-gloss), 0 2px 0 var(--c3d-edge); }
+
+.report-card-icon {
+  display: grid; flex: none; width: 2.9rem; height: 2.9rem; place-items: center; border-radius: 9999px; font-size: 1.3rem; color: #fff;
+  background: radial-gradient(circle at 30% 25%, #2a9bb8, #0e7490 55%, #0a566b);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.55), inset 0 -3px 4px rgba(0, 0, 0, 0.25), 0 3px 0 #08495b, 0 7px 10px rgba(14, 116, 144, 0.35);
+  transition: scale 0.18s ease, rotate 0.18s ease;
+}
+.report-card:hover:not(:disabled) .report-card-icon, .report-card:focus-visible .report-card-icon { scale: 1.1; rotate: -6deg; }
+.report-card:disabled .report-card-icon { background: linear-gradient(180deg, #a9b1c2, #858ea1); box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.5), 0 2px 0 #6b7387; }
+
+.report-card-arrow {
+  display: grid; flex: none; width: 1.9rem; height: 1.9rem; margin-left: auto; align-self: center; place-items: center; border-radius: 9999px;
+  background: var(--surface-2); color: var(--ink, inherit); font-size: 0.85rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12), 0 1px 0 var(--c3d-gloss);
+  transition: translate 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+.report-card:hover:not(:disabled) .report-card-arrow, .report-card:focus-visible .report-card-arrow { translate: 4px 0; background: var(--report-btn); color: #fff; }
+
+/* 3D teal button (same color as .btn-report): raised with a solid edge, lifts on hover, sinks when pressed. */
+.btn-3d {
+  --edge: color-mix(in srgb, var(--report-btn) 62%, black);
+  position: relative; border-radius: 0.75rem;
+  background: linear-gradient(180deg, var(--report-btn), color-mix(in srgb, var(--report-btn) 90%, black));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 4px 0 var(--edge), 0 10px 16px -6px var(--c3d-drop);
+  transition: translate 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-3d:hover:not(:disabled) {
+  translate: 0 -2px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 6px 0 var(--edge), 0 16px 22px -8px var(--c3d-drop);
+}
+.btn-3d:active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 1px 0 var(--edge), 0 3px 6px -3px var(--c3d-drop);
+}
+.btn-3d:disabled { box-shadow: 0 2px 0 var(--edge); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-3d { transition: none; }
+  .btn-3d:hover:not(:disabled), .btn-3d:active:not(:disabled) { translate: none; }
+}
+@media print { .btn-3d { box-shadow: none; } }
+
+/* no movement at all when the user asks for less motion */
+@media (prefers-reduced-motion: reduce) {
+  .report-card { animation: none; transition: none; }
+  .report-card:hover:not(:disabled), .report-card:active:not(:disabled) { translate: none; }
+  .report-card-icon, .report-card-arrow { transition: none; }
+  .report-card:hover:not(:disabled) .report-card-icon, .report-card:focus-visible .report-card-icon { scale: none; rotate: none; }
+  .report-card:hover:not(:disabled) .report-card-arrow, .report-card:focus-visible .report-card-arrow { translate: none; }
+}
+@media print { .report-card { box-shadow: none; } }
+
+/* ---- a report printed (Ctrl+P / Save as PDF): the WHOLE table on the page width, like the legacy viewers ----------------------------------------------------------------------------------------
+   The class .print-fit--on is put on the report by lib/printFit.ts just before the browser prints (and taken off after), together with --print-zoom and an @page rule (A4, portrait or landscape).
+   The screen version scrolls sideways; the printed one never does: the table is as wide as it needs to be and the zoom makes it fit the page width. Plain black on white, thin black borders
+   (background colours are not printed by default, so a white-on-dark header would vanish). */
+@media print { html, body { background: #fff !important; } main#main-content { padding: 0 !important; max-width: none !important; } }
+.print-fit--on { zoom: var(--print-zoom, 1); color: #000 !important; background: #fff; }
+.print-fit--on * { color: #000 !important; }
+.print-fit--on .card, .print-fit--on [role='region'] { overflow: visible !important; box-shadow: none !important; border: 0 !important; background: none !important; border-radius: 0 !important; }
+.print-fit--on table { width: max-content !important; min-width: 0 !important; border-collapse: collapse; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; font-size: 9px; }
+.print-fit--on th, .print-fit--on td { border: 1px solid #000 !important; background: none !important; padding: 2px 4px !important; }
+.print-fit--on th { font-weight: 700; text-align: center; }
+.print-fit--on thead { display: table-header-group; }
+.print-fit--on tr { break-inside: avoid; }
+.print-fit--on h2 { font-size: 13px; }
+.print-fit--on p { font-size: 11px; }
+
+/* 3D form controls (Salary Sheet Report filters): puffy fields with a solid edge under them, like the report cards. */
+:root { --c3d-inset: rgba(40, 55, 100, 0.14); --c3d-check: #0e7490; }
+[data-theme='dark'] { --c3d-inset: rgba(0, 0, 0, 0.5); }
+
+.form-3d .form-control {
+  border-radius: 0.9rem; border: 1px solid var(--field-border);
+  background: linear-gradient(180deg, var(--c3d-bottom), var(--c3d-top));
+  box-shadow: inset 0 2px 4px var(--c3d-inset), 0 3px 0 var(--c3d-edge), 0 9px 14px -8px var(--c3d-drop);
+  transition: translate 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  animation: fade-up 0.4s ease both;
+}
+.form-3d .form-control:hover:not(:disabled) {
+  translate: 0 -2px;
+  box-shadow: inset 0 2px 4px var(--c3d-inset), 0 5px 0 var(--c3d-edge), 0 14px 20px -8px var(--c3d-drop);
+}
+.form-3d .form-control:focus-visible {
+  translate: 0 -2px; border-color: var(--report-btn); outline: 3px solid var(--report-btn); outline-offset: 2px;
+  box-shadow: inset 0 2px 4px var(--c3d-inset), 0 5px 0 var(--c3d-edge), 0 14px 20px -8px var(--c3d-drop);
+}
+.form-3d .form-control:disabled { box-shadow: inset 0 1px 2px var(--c3d-inset), 0 1px 0 var(--c3d-edge); }
+
+.form-3d input[type='checkbox'] {
+  appearance: none; flex: none; width: 1.35rem; height: 1.35rem; margin: 0; cursor: pointer; border-radius: 0.45rem; border: 1px solid var(--field-border);
+  background: linear-gradient(180deg, var(--c3d-top), var(--c3d-bottom)) center / 100% 100% no-repeat;
+  box-shadow: inset 0 2px 3px var(--c3d-inset), 0 3px 0 var(--c3d-edge);
+  transition: scale 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, translate 0.15s ease;
+}
+.form-3d input[type='checkbox']:hover { translate: 0 -1px; }
+.form-3d input[type='checkbox']:active { scale: 0.88; translate: 0 2px; box-shadow: inset 0 2px 3px var(--c3d-inset), 0 1px 0 var(--c3d-edge); }
+.form-3d input[type='checkbox']:checked {
+  border-color: #08495b;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 80% no-repeat, radial-gradient(circle at 30% 25%, #2a9bb8, #0e7490 60%, #0a566b);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.45), 0 3px 0 #08495b;
+}
+.form-3d input[type='checkbox']:focus-visible { outline: 3px solid var(--report-btn); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .form-3d .form-control, .form-3d input[type='checkbox'] { animation: none; transition: none; }
+  .form-3d .form-control:hover:not(:disabled), .form-3d .form-control:focus-visible, .form-3d input[type='checkbox']:hover, .form-3d input[type='checkbox']:active { translate: none; scale: none; }
+}
+@media print { .form-3d .form-control, .form-3d input[type='checkbox'] { box-shadow: none; } }
