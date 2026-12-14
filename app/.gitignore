@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# real settings stay on this PC only (never in git); copy .env.example
+.env
