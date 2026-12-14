@@ -12,10 +12,13 @@ import { spacing } from '@/theme/tokens';
 
 /** Member Account: change password / user name, add mobile, privacy lock and log out. */
 export default function MemberAccount() {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutAll } = useAuth();
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [allError, setAllError] = useState('');
 
   const go = (path: string) => () => router.push(path as never);
 
@@ -47,6 +50,25 @@ export default function MemberAccount() {
           void logout().finally(() => {
             setLoggingOut(false);
             setConfirming(false);
+          });
+        }}
+      />
+
+      <ListRow icon="phone-portrait-outline" title="Log out of all devices" destructive onPress={() => { setAllError(''); setConfirmingAll(true); }} />
+
+      <ConfirmDialog
+        visible={confirmingAll}
+        title="Log out of all devices"
+        message={allError || 'This ends your sign-in on every phone and browser, including this one. Other devices are logged out within at most 20 minutes.'}
+        confirmLabel="Log out of all devices"
+        destructive
+        loading={loggingOutAll}
+        onCancel={() => setConfirmingAll(false)}
+        onConfirm={() => {
+          setLoggingOutAll(true);
+          logoutAll().catch((e: unknown) => {
+            setAllError(e instanceof Error && e.message ? e.message : 'Could not log out of all devices. Please try again.');
+            setLoggingOutAll(false);
           });
         }}
       />

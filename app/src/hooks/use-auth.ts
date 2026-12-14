@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { logout as logoutRequest } from '@/api/auth';
+import { logout as logoutRequest, logoutAllDevices } from '@/api/auth';
 import { endSession } from '@/api/client';
 import { queryClient } from '@/api/query-client';
 import { useSession } from '@/store/session';
@@ -19,5 +19,13 @@ export function useAuth() {
     router.replace('/login');
   };
 
-  return { status, area, user, isAuthenticated: status === 'authenticated', logout };
+  /** Ends every sign-in of the user (all phones and browsers); throws when the server could not do it. */
+  const logoutAll = async () => {
+    await logoutAllDevices();
+    queryClient.clear();
+    await endSession('You logged out of all devices.');
+    router.replace('/login');
+  };
+
+  return { status, area, user, isAuthenticated: status === 'authenticated', logout, logoutAll };
 }

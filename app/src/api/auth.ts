@@ -89,6 +89,18 @@ export async function fetchMe(area: Area) {
   return { ...me, data: { user: { id: me.data.user.id ?? me.data.user.userName, username: me.data.user.userName }, company: me.data.user.companyCode ? { code: me.data.user.companyCode } : undefined, role: me.data.user.role ?? null } };
 }
 
+/**
+ * "Log out of all devices" (2026-12-14, same as the web): ends every sign-in of this user on the server - this phone, other phones, every browser.
+ * Throws when the server did not do it (no network, …), so the screen can say so and the user stays signed in.
+ */
+export async function logoutAllDevices(): Promise<void> {
+  const { area } = useSession.getState();
+
+  if (area) {
+    await http.post(`${base(area)}/logout-all`);
+  }
+}
+
 export async function logout(): Promise<void> {
   const { area, refreshToken } = useSession.getState();
 
