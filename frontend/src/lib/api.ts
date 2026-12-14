@@ -106,11 +106,46 @@ export async function completeLogin(area: Area, tokens: TokenResult): Promise<vo
   store.getState().setSession(data.user ?? tokens.user, data.menus)
 }
 
-export async function logout(area: Area): Promise<void> {
+// ---- sign-out across the tabs of this browser ------------------------------------------------------------------------------------------
+// Every tab has its own sign-in (the refresh token is in the tab's sessionStorage). The legacy shared one cookie, so a sign-out in one tab signed out
+// every tab of the browser; this keeps that: a sign-out is told to the other tabs (BroadcastChannel, same site only), and each of them ends its own
+// sign-in on the server too. The member and the admin area are separate: a member sign-out does not touch admin tabs.
+type AuthMessage = { type: 'logout'; area: Area }
+const authChannel: BroadcastChannel | null = (() => { try { return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('bcshrs-auth') } catch { return null } })()
+
+async function revoke(area: Area, rt: string | null) {
+  if (rt) { try { await publicApi.post(`${authPath(area)}/logout`, { refreshToken: rt }) } catch { /* already gone */ } }
+}
+
+/** Sign out of this tab and (unless told not to) of every other tab of this browser in the same area. */
+export async function logout(area: Area, opts: { otherTabs?: boolean } = {}): Promise<void> {
   const store = authStore(area)
   const rt = store.getState().refreshToken
   store.getState().clear()
-  if (rt) { try { await publicApi.post(`${authPath(area)}/logout`, { refreshToken: rt }) } catch { /* already gone */ } }
+  if (opts.otherTabs !== false) authChannel?.postMessage({ type: 'logout', area } satisfies AuthMessage)
+  await revoke(area, rt)
+}
+
+/** "Sign out of all devices": ends every sign-in of the user on the server (all browsers, phones), then this tab and the other tabs here. */
+export async function logoutAllDevices(area: Area): Promise<void> {
+  await apiFor(area).post(`${authPath(area)}/logout-all`)
+  authChannel?.postMessage({ type: 'logout', area } satisfies AuthMessage)
+  authStore(area).getState().endWith('You signed out of all devices. Please sign in again.')
+}
+
+/** Listens for a sign-out in another tab of this browser; this tab then ends its own sign-in. Returns the unsubscribe function. */
+export function listenForSignOut(area: Area): () => void {
+  if (!authChannel) return () => {}
+  const onMessage = (e: MessageEvent<AuthMessage>) => {
+    if (e.data?.type !== 'logout' || e.data.area !== area) return
+    const store = authStore(area)
+    const rt = store.getState().refreshToken
+    if (!rt && !store.getState().user) return
+    store.getState().endWith('You signed out in another tab. Please sign in again.')
+    void revoke(area, rt)
+  }
+  authChannel.addEventListener('message', onMessage)
+  return () => authChannel.removeEventListener('message', onMessage)
 }
 
 export { authPath }

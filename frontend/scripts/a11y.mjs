@@ -31,7 +31,8 @@ let shortSession = false; // the sign-in of the session-timeout test ends in 123
 let hangPath = '';
 let salaryAccess = false;
 let pfHasYear = true;
-let printJobsStub = [];          // L9: the big prints of the stubbed admin
+let printJobsStub = [];
+const logoutAllCalls = [];       // "Sign out of all devices" (2026-12-14)          // L9: the big prints of the stubbed admin
 let superAdminStub = true;          // the Audit Logs page (L6): is the stubbed admin a super admin?
 const activityRequests = [];       // the searches of the Audit Logs page              // the PF Year page: does the stubbed company have a PF year?
 const userListRequests = [];       // the requests of the User Control list pages
@@ -138,6 +139,8 @@ async function wire(page) {
       return json([{ id: 5, groupId: '01', groupName: 'Basic' }, { id: 8, groupId: '02', groupName: 'House Rent' }]);
     }
     if (url.endsWith('/api/auth/login')) return json({ status: 'Authenticated', message: 'Login successful.', tokens: { accessToken: 't', refreshToken: 'r-login', expiresInSeconds: 1200, refreshExpiresInSeconds: 2400, user } });
+    if (url.endsWith('/auth/logout-all')) { logoutAllCalls.push(url); return rq.respond({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } }); }
+    if (url.endsWith('/auth/logout')) return rq.respond({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (url.includes('/auth/me')) return json({ user, menus });
     if (url.includes('/filters/current-month')) return json({ currentDate: '2016-06-01T00:00:00', label: 'Jun-2016', noOfMonth: 24 });
     if (url.includes('/api/admin/reports/salary-sheet')) return rq.respond({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ message: 'No data for the selected period.' }) });
@@ -946,6 +949,35 @@ try {
         `${await shared.evaluate(() => location.pathname)}: ${await shared.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 120))}`);
       hangPath = '';
       await shared.close();
+    }
+
+    // sign-out across the tabs of the browser (owner 2026-12-14): a Sign out in one admin tab signs the other admin tabs out (the login page says why);
+    // "Sign out of all devices" asks first (alertdialog, focus on Cancel), then ends every sign-in on the server and here
+    if (theme === 'light') {
+      const t1 = await open(theme, true);
+      await t1.goto(`${base}/admin/home`, { waitUntil: 'networkidle0' });
+      const t2 = await open(theme, true);
+      await t2.goto(`${base}/admin/home`, { waitUntil: 'networkidle0' });
+      await wait(400);
+      await t1.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === 'Sign out' || b.getAttribute('aria-label') === 'Sign out').click());
+      check(`${theme}: a Sign out in one tab signs the other tab of the browser out, and its login page says why`,
+        await until(t2, () => location.pathname === '/admin/login' && /You signed out in another tab\./.test(document.body.innerText)), await t2.evaluate(() => location.pathname));
+      await axe(t2, `${theme} admin/login after a sign-out in another tab`);
+      await t1.close(); await t2.close();
+
+      const t3 = await open(theme, true);
+      await t3.goto(`${base}/admin/home`, { waitUntil: 'networkidle0' });
+      await wait(400);
+      await t3.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === 'Sign out of all devices' || b.getAttribute('aria-label') === 'Sign out of all devices').click());
+      await wait(300);
+      check(`${theme}: Sign out of all devices asks first, in an alertdialog with the focus on Cancel`,
+        await t3.evaluate(() => { const d = document.querySelector('[role=alertdialog]'); return !!d && /every browser, tab and phone/.test(d.textContent) && document.activeElement?.textContent.trim().endsWith('Cancel'); }));
+      await axe(t3, `${theme} sign out of all devices dialog`);
+      logoutAllCalls.length = 0;
+      await t3.evaluate(() => [...document.querySelectorAll('[role=alertdialog] button')].pop().click());
+      check(`${theme}: confirming ends every sign-in on the server and goes to the login page with the reason`,
+        await until(t3, () => location.pathname === '/admin/login' && /You signed out of all devices\./.test(document.body.innerText)) && logoutAllCalls.length === 1, String(logoutAllCalls.length));
+      await t3.close();
     }
 
   }

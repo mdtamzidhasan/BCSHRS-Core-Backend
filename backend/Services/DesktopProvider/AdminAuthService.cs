@@ -250,6 +250,13 @@ public class AdminAuthService
         if (await _tokens.RevokeAsync(refreshToken, ct) is { } who) Audit("Logout", ActivityOutcome.Success, who.UserName, who.CompanyCode, "Signed out.");
     }
 
+    /// <summary>"Sign out of all devices" (new, the legacy had none): ends every sign-in of the admin, in every company (the same as after a password change). An access token already given still works until it ends.</summary>
+    public async Task LogoutAllAsync(string userName, string? companyCode, CancellationToken ct = default)
+    {
+        await _tokens.RevokeAllDesktopAsync(userName, ct);
+        Audit("LogoutAll", ActivityOutcome.Success, userName, companyCode, "Signed out of all devices.");
+    }
+
     public async Task<AdminUserInfo?> MeAsync(string userName, string companyCode, CancellationToken ct = default)
     {
         var p = await _session.ResolveAsync(userName, companyCode, ct);

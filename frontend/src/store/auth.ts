@@ -18,12 +18,16 @@ export interface AuthState {
   sessionExpiresAt: number | null
   /** true after the sign-in ran out of time (the timer of SessionTimeout): the login page says so (WCAG 2.2.1) */
   timedOut: boolean
+  /** why the sign-in ended when it was not this tab's own choice (signed out in another tab, of all devices): the login page says it */
+  notice: string | null
   setTokens: (t: Pick<TokenResult, 'accessToken' | 'refreshToken'> & { user?: AuthUser; refreshExpiresInSeconds?: number }) => void
   setSession: (user: AuthUser, menus: RoleMenu[] | null) => void
   setBooting: (b: boolean) => void
   clear: () => void
   /** clear() because the time is up */
   expire: () => void
+  /** clear() and tell the login page why (e.g. "You signed out in another tab.") */
+  endWith: (notice: string) => void
 }
 
 const key = (area: Area) => `bcshrs-${area}-refresh`
@@ -45,6 +49,7 @@ function makeStore(area: Area) {
     booting: readRefresh(area) !== null,
     sessionExpiresAt: null,
     timedOut: false,
+    notice: null,
     setTokens: (t) => {
       writeRefresh(area, t.refreshToken)
       set((s) => ({
@@ -52,15 +57,19 @@ function makeStore(area: Area) {
         sessionExpiresAt: t.refreshExpiresInSeconds ? Date.now() + t.refreshExpiresInSeconds * 1000 : s.sessionExpiresAt,
       }))
     },
-    setSession: (user, menus) => set({ user, menus: menus ?? [], booting: false, timedOut: false }),
+    setSession: (user, menus) => set({ user, menus: menus ?? [], booting: false, timedOut: false, notice: null }),
     setBooting: (booting) => set({ booting }),
     clear: () => {
       writeRefresh(area, null)
-      set({ accessToken: null, refreshToken: null, user: null, menus: [], booting: false, sessionExpiresAt: null, timedOut: false })
+      set({ accessToken: null, refreshToken: null, user: null, menus: [], booting: false, sessionExpiresAt: null, timedOut: false, notice: null })
     },
     expire: () => {
       writeRefresh(area, null)
-      set({ accessToken: null, refreshToken: null, user: null, menus: [], booting: false, sessionExpiresAt: null, timedOut: true })
+      set({ accessToken: null, refreshToken: null, user: null, menus: [], booting: false, sessionExpiresAt: null, timedOut: true, notice: null })
+    },
+    endWith: (notice) => {
+      writeRefresh(area, null)
+      set({ accessToken: null, refreshToken: null, user: null, menus: [], booting: false, sessionExpiresAt: null, timedOut: false, notice })
     },
   }))
 }

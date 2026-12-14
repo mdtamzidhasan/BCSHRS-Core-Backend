@@ -61,6 +61,15 @@ public class AuthController : ControllerBase
     [HttpPost("logout"), AllowAnonymous]
     public async Task<IActionResult> Logout(RefreshRequest r, CancellationToken ct) { await _auth.LogoutAsync(r.RefreshToken, ct); return NoContent(); }
 
+    /// <summary>Sign out of all devices: every sign-in of the logged-in member ends (all browsers, tabs, phones). 204.</summary>
+    [HttpPost("logout-all"), Authorize]
+    public async Task<IActionResult> LogoutAll(CancellationToken ct)
+    {
+        if (User.FindFirstValue("userType") != TokenService.Member || !Guid.TryParse(User.FindFirstValue("sub"), out var id)) return Forbid();
+        await _auth.LogoutAllAsync(id, User.FindFirstValue("name"), User.FindFirstValue("companyCode"), ct);
+        return NoContent();
+    }
+
     /// <summary>The logged-in user, and the menu permissions of the user's role in the company of the token (for the React menu).</summary>
     [HttpGet("me"), Authorize]
     public async Task<IActionResult> Me(CancellationToken ct)

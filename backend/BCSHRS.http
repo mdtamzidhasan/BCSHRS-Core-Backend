@@ -88,6 +88,11 @@ Content-Type: application/json
   "refreshToken": "{{verify.response.body.$.refreshToken}}"
 }
 
+### 7b. Logout from all devices (2026-12-14, new): every sign-in of this member ends (all browsers, tabs, phones). 204. Logged as Auth "LogoutAll".
+# Other devices are out within AccessTokenMinutes (20): their access token still works until it ends, then the refresh fails.
+POST {{host}}/api/auth/logout-all
+Authorization: Bearer {{memberToken}}
+
 ###########################################################################################################
 ### MEMBER forgot password / expired password
 ###########################################################################################################
@@ -210,6 +215,10 @@ Content-Type: application/json
 {
   "refreshToken": "{{adminVerify.response.body.$.refreshToken}}"
 }
+
+### A6b. Sign out of all devices (2026-12-14, new): every sign-in of this admin ends, in every company (as after a password change). 204.
+POST {{host}}/api/admin/auth/logout-all
+Authorization: Bearer {{adminToken}}
 
 ###########################################################################################################
 ### ADMIN USER MANAGEMENT (step 1)   -  api/admin/users   (admin token from A3 / A1; the role needs the menu flags of the legacy page)

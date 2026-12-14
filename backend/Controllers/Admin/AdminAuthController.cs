@@ -62,6 +62,17 @@ public class AdminAuthController : ControllerBase
     [HttpPost("logout"), AllowAnonymous]
     public async Task<IActionResult> Logout(RefreshRequest r, CancellationToken ct) { await _auth.LogoutAsync(r.RefreshToken, ct); return NoContent(); }
 
+    /// <summary>Sign out of all devices: every sign-in of the logged-in admin ends, in every company (as after a password change). 204.</summary>
+    [HttpPost("logout-all"), Authorize]
+    public async Task<IActionResult> LogoutAll(CancellationToken ct)
+    {
+        if (User.FindFirstValue("userType") != TokenService.Desktop) return Forbid();
+        var name = User.FindFirstValue("name");
+        if (name is null) return Unauthorized();
+        await _auth.LogoutAllAsync(name, User.FindFirstValue("companyCode"), ct);
+        return NoContent();
+    }
+
     // ---- password (step 2) -------------------------------------------------------------------------------------------------------------------
 
     /// <summary>AdminPages/ChangePassword: the logged-in admin sets a new password (current one checked). All logins of the admin end; log in again.</summary>

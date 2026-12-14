@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { BrandLogo, SkipLink, ThemeToggle } from '@/components/ui'
 import { usePageA11y } from '@/components/usePageA11y'
 import SessionTimeout from '@/components/SessionTimeout'
-import { logout } from '@/lib/api'
+import { ConfirmDialog } from '@/components/admin'
+import { errorMessage, listenForSignOut, logout, logoutAllDevices } from '@/lib/api'
 import { useAuth } from '@/store/auth'
 import type { Area } from '@/lib/types'
 
@@ -97,6 +98,15 @@ export default function AppShell({ area, items, footerItems, extra, banner, rail
   }, [])
 
   useEffect(() => { try { localStorage.setItem(SIDEBAR_KEY, hidden ? '1' : '0') } catch { /* ignore */ } }, [hidden])
+  // a sign-out in another tab of this browser signs this tab out too (as the legacy cookie did); the login page then says why
+  useEffect(() => listenForSignOut(area), [area])
+  const [allOpen, setAllOpen] = useState(false)
+  const [allBusy, setAllBusy] = useState(false)
+  const [allError, setAllError] = useState('')
+  const signOutAll = async () => {
+    setAllBusy(true); setAllError('')
+    try { await logoutAllDevices(area) } catch (e) { setAllError(errorMessage(e)); setAllBusy(false) }
+  }
 
   const link = (i: NavItem) => (
     <li key={i.to}>
@@ -115,6 +125,7 @@ export default function AppShell({ area, items, footerItems, extra, banner, rail
   const userName = user && 'userName' in user ? user.userName : ''
   const signOut = async () => { await logout(area); navigate(area === 'admin' ? '/admin/login' : '/login', { replace: true }) }
   const signOutLabel = area === 'admin' ? 'Sign out' : 'Logout'
+  const signOutAllLabel = area === 'admin' ? 'Sign out of all devices' : 'Logout from all devices'
   const railEntries: RailEntry[] = rail ?? items
   const menuLabel = area === 'admin' ? 'Admin menu' : 'Member menu'
 
@@ -122,6 +133,14 @@ export default function AppShell({ area, items, footerItems, extra, banner, rail
     <div className="flex min-h-screen flex-col lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
       <SkipLink />
       <SessionTimeout area={area} />
+      {allOpen && (
+        <ConfirmDialog
+          title={signOutAllLabel}
+          message={allError || 'This ends your sign-in on every browser, tab and phone, including this one. Other devices are signed out within at most 20 minutes.'}
+          confirmLabel={signOutAllLabel} cancelLabel="Cancel" tone="danger" busy={allBusy}
+          onConfirm={() => void signOutAll()} onCancel={() => setAllOpen(false)}
+        />
+      )}
       <header style={{ ['--hdr-gap' as string]: `${gap}px` }} className="sticky top-0 z-30 flex items-center gap-3 border-b border-line-soft bg-surface px-4 py-2 shadow-sm lg:pl-0 lg:pr-[var(--hdr-gap)]">
         <div className="flex lg:w-[var(--sidebar-w)] lg:shrink-0 lg:justify-center">
           <Link ref={logo} to={area === 'admin' ? '/admin/home' : '/member/dashboard'}><BrandLogo /></Link>
@@ -163,6 +182,11 @@ export default function AppShell({ area, items, footerItems, extra, banner, rail
                       <i className="bi bi-box-arrow-right" aria-hidden /> {signOutLabel}
                     </button>
                   </li>
+                  <li>
+                    <button type="button" onClick={() => { setAllError(''); setAllOpen(true) }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface-2">
+                      <i className="bi bi-phone" aria-hidden /> {signOutAllLabel}
+                    </button>
+                  </li>
                 </ul>
               </nav>
             </div>
@@ -182,6 +206,7 @@ export default function AppShell({ area, items, footerItems, extra, banner, rail
                     <li key={i.to}><NavLink to={i.to} end={i.end} className={railLink} title={i.label} aria-label={i.label}><i className={`bi ${i.icon}`} aria-hidden /></NavLink></li>
                   ))}
                   <li><button type="button" onClick={signOut} className={`${railBase} ${railIdle}`} title={signOutLabel} aria-label={signOutLabel}><i className="bi bi-box-arrow-right" aria-hidden /></button></li>
+                  <li><button type="button" onClick={() => { setAllError(''); setAllOpen(true) }} className={`${railBase} ${railIdle}`} title={signOutAllLabel} aria-label={signOutAllLabel}><i className="bi bi-phone" aria-hidden /></button></li>
                   <li><span className="grid h-9 w-9 place-items-center rounded-full bg-brand text-white" role="img" aria-label={`Signed in as ${userName || 'User'}`} title={`Signed in as ${userName || 'User'}`}><i className="bi bi-person-fill" aria-hidden /></span></li>
                 </ul>
               </div>

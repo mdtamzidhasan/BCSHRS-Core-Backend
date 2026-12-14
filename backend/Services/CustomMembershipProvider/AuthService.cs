@@ -261,6 +261,13 @@ public class AuthService
         if (await _tokens.RevokeAsync(refreshToken, ct) is { } who) Audit("Logout", ActivityOutcome.Success, who.UserName, who.CompanyCode, "Signed out.");
     }
 
+    /// <summary>"Sign out of all devices" (new, the legacy had none): ends every sign-in of the member (every browser, tab and device). An access token already given still works until it ends (AccessTokenMinutes).</summary>
+    public async Task LogoutAllAsync(Guid userId, string? userName, string? companyCode, CancellationToken ct = default)
+    {
+        await _tokens.RevokeAllAsync(userId, ct);
+        Audit("LogoutAll", ActivityOutcome.Success, userName, companyCode, "Signed out of all devices.");
+    }
+
     public async Task<AuthUserInfo?> MeAsync(Guid userId)
     {
         var user = await _users.FindByIdAsync(userId.ToString());
