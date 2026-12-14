@@ -34,6 +34,7 @@ import JobInfo from '@/pages/admin/JobInfo'
 import SalarySheetReport, { CostAnalysis } from '@/pages/admin/Reports'
 import { ReportViewerTab, WorkflowTab } from '@/pages/admin/ReportTab'
 import AuditLog from '@/pages/admin/AuditLog'
+import AuditLogs, { RequireSuperAdmin } from '@/pages/admin/AuditLogs'
 import { PayrollHistoryDetail, PayrollHistoryList } from '@/pages/admin/PayrollHistory'
 import UploadExcel from '@/pages/admin/UploadExcel'
 import Section50Mapping from '@/pages/admin/Section50Mapping'
@@ -134,6 +135,8 @@ const router = createBrowserRouter([
           { path: 'payroll-history/:id', element: <RequireMenu menuId={MenuId.PayrollHistory}><PayrollHistoryDetail /></RequireMenu> },
           { path: 'upload-excel', element: <RequireMenu menuId={MenuId.UploadExcel}><UploadExcel /></RequireMenu> },
           { path: 'audit-log', element: <RequireMenu menuId={MenuId.ChangeReport}><AuditLog /></RequireMenu> },
+          // audit logging L6: super admins only (not a menu of the role: an active TT_SuperAdmin row)
+          { path: 'audit-logs', element: <RequireSuperAdmin><AuditLogs /></RequireSuperAdmin> },
           { path: 'salary-component-groups', element: <RequireMenu menuId={MenuId.SalaryComponentGroup}><SalaryComponentGroups /></RequireMenu> },
           { path: 'deduction-component-groups', element: <RequireMenu menuId={MenuId.DeductionGroup}><DeductionComponentGroups /></RequireMenu> },
           { path: 'deduction-component-sorting', element: <RequireMenu menuId={MenuId.DeductionCompGrouping}><DeductionComponentSorting /></RequireMenu> },

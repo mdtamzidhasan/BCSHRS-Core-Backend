@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import AppShell, { type NavItem, type RailEntry } from './AppShell'
 import { adminApi } from '@/lib/api'
 import { menuIcons, portedRoutes, type MenuNode } from '@/lib/menus'
+import { useSuperAdmin } from '@/lib/superAdmin'
 
-const items: NavItem[] = [{ to: '/admin/home', label: 'Home', icon: 'bi-house-door', end: true }]
+const baseItems: NavItem[] = [{ to: '/admin/home', label: 'Home', icon: 'bi-house-door', end: true }]
+const auditLogsItem: NavItem = { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'bi-journal-text' }
 const footer: NavItem[] = [
   { to: '/admin/change-password', label: 'Change Password', icon: 'bi-key' },
 ]
@@ -78,6 +80,9 @@ export default function AdminLayout() {
     queryFn: async () => (await adminApi.get<MenuNode[]>('/api/admin/menu')).data,
     staleTime: 5 * 60_000,
   })
+  // audit logging L6: "Audit Logs" is not in the role's menu catalogue; it is shown only to a super admin (active TT_SuperAdmin row)
+  const { superAdmin } = useSuperAdmin()
+  const items: NavItem[] = superAdmin ? [...baseItems, auditLogsItem] : baseItems
   // the collapsed menu: the Home icon, then ONE icon per menu group (a click opens the pages of the group that exist in React)
   const rail: RailEntry[] = [
     ...items,

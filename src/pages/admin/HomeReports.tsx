@@ -5,6 +5,7 @@ import { BusyLabel, SkeletonCard } from '@/components/ui'
 import { Modal, PdfFrame, apiMessage, printPdf } from '@/components/report'
 import { PdfListWindow } from '@/components/pdfList'
 import { EmployeePicker, type Emp } from '@/components/employeePicker'
+import { PrintJobsPanel, jobFromResponse, usePrintJobs } from '@/components/printJobs'
 
 const HOME = '/api/admin/home-reports'
 
@@ -121,6 +122,7 @@ export default function HomeReports() {
   const [pdf, setPdf] = useState<{ blob: Blob; url: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [previewMessage, setPreviewMessage] = useState('')
+  const printJobs = usePrintJobs()
   const frame = useRef<HTMLIFrameElement>(null)
 
   const f = filters.data
@@ -207,7 +209,11 @@ export default function HomeReports() {
     try {
       if (scope === 1 && pdf) return printPdf(pdf.blob)
       const cfg = CFG[viewer.kind]
-      printPdf((await adminApi.get<Blob>(`${HOME}/${cfg.printPdf}`, { params: cfg.listParams(ctx), responseType: 'blob' })).data)
+      const r = await adminApi.get<Blob>(`${HOME}/${cfg.printPdf}`, { params: cfg.listParams(ctx), responseType: 'blob' })
+      // L9: a big print (202) is made on the server; the panel below shows its progress and the Download button
+      const job = await jobFromResponse(r.status, r.data)
+      if (job) printJobs.add(job)
+      else printPdf(r.data)
     } catch (e) { setPreviewMessage(await apiMessage(e)) } finally { setBusy('') }
   }
 
@@ -297,6 +303,8 @@ export default function HomeReports() {
         {access.data && visible.length === 0 && <p className="text-sm text-muted">Your role has no report to select here.</p>}
       </div>
 
+      {!viewer && <PrintJobsPanel {...printJobs} />}
+
       {others && <PdfListWindow api={adminApi} listUrl={`${HOME}/pdfs`} params={{ empCode: others }} fileUrl={(id) => `${HOME}/pdfs/${id}/file`} title="Others Reports" onClose={() => setOthers(null)} />}
 
       {picker && <EmployeePicker employees={picker} onClose={() => setPicker(null)} onChoose={(p) => { setCode(p.code); setWho(`${p.ename}, ${p.desig}, ${p.dept}`); setPicker(null) }} />}
@@ -309,6 +317,7 @@ export default function HomeReports() {
             {pdf && <button type="button" className="btn-report" onClick={() => frame.current?.contentWindow?.print()}>Print</button>}
             {pages > 0 && scope !== 1 && <button type="button" className="btn-report" disabled={busy === 'print'} aria-busy={busy === 'print' || undefined} onClick={printAll}><BusyLabel busy={busy === 'print'}>Print all pages</BusyLabel></button>}
           </div>
+          {printJobs.jobs.length > 0 && <div className="border-b border-line px-3 pb-3"><PrintJobsPanel {...printJobs} /></div>}
           <div className="min-h-0 flex-1 overflow-auto p-3" role="region" aria-label="Report" tabIndex={0}>
             {viewer.message && <div className="alert-info" role="status">{viewer.message}</div>}
             {previewMessage && <div className="alert-info" role="status">{previewMessage}</div>}

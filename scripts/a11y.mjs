@@ -30,7 +30,10 @@ let refreshCalls = 0;
 let shortSession = false; // the sign-in of the session-timeout test ends in 123 s; every other page gets a long one
 let hangPath = '';
 let salaryAccess = false;
-let pfHasYear = true;              // the PF Year page: does the stubbed company have a PF year?
+let pfHasYear = true;
+let printJobsStub = [];          // L9: the big prints of the stubbed admin
+let superAdminStub = true;          // the Audit Logs page (L6): is the stubbed admin a super admin?
+const activityRequests = [];       // the searches of the Audit Logs page              // the PF Year page: does the stubbed company have a PF year?
 const userListRequests = [];       // the requests of the User Control list pages
 const groupPosts = [];            // the posts of the Salary Component Group page
 let slowRefresh = false;          // a slow server that treats a refresh token presented twice as theft (the real server revokes the whole sign-in)
@@ -167,6 +170,15 @@ async function wire(page) {
     if (url.includes('/api/admin/role-web-menus')) return json({ roles, menus: [1, 2, 3].map((i) => ({ menuId: i, menuName: 'Sal. Comp. Sorting and Grouping', menuLocation: '~/SalaryComp/SalCompSort.aspx', parentId: i === 1 ? 0 : 1, active: true, canCreate: true, canUpdate: false, canDelete: false })) });
     if (url.includes('/api/admin/invalid-credentials')) return json({ total: 2, page: 1, pageSize: 25, items: [1, 2].map((i) => ({ id: i, userName: `very.long.user.name${i}`, isApproved: true, isLockedOut: false, ipAddress: '192.168.100.200', loginAttemptDate: '2025-01-02T10:00:00' })) });
     if (url.includes('/api/admin/section50-mapping')) return json({ options: [0, 1, 2, 3], components: [1, 2, 3].map((i) => ({ componentCode: `C0${i}`, componentName: 'House Rent Allowance Long Name', section150: 1 })) });
+    if (/\/home-reports\/print-jobs(\?|$)/.test(url)) return json(printJobsStub);
+    if (url.includes('/api/admin/activity-log/access')) return json({ superAdmin: superAdminStub });
+    if (url.includes('/api/admin/activity-log/filters')) return json({ categories: ['Auth', 'Security', 'DataChange', 'DataAccess', 'Message', 'System'], outcomes: ['Success', 'Failure', 'Denied'], userTypes: ['member', 'desktop'], actions: ['Login', 'PfYear.Create'], retainDays: 365, maxPageSize: 200 });
+    if (/\/api\/admin\/activity-log(\?|$)/.test(url)) {
+      if (!superAdminStub) return rq.respond({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' } });
+      activityRequests.push(url);
+      const outcomes = ['Success', 'Failure', 'Denied'];
+      return json({ total: 75, page: 1, pageSize: 50, from: '2026-12-08', to: '2026-12-14', items: [1, 2, 3].map((i) => ({ id: i, occurredAt: '2026-12-14T06:30:00Z', category: i === 1 ? 'Auth' : 'DataChange', action: i === 1 ? 'Login' : 'SalaryComponentSetup.SaveMapping', outcome: outcomes[i - 1], userName: `very.long.user.name${i}`, userType: 'desktop', companyCode: 'NSN', targetType: 'EmployeeJob', targetId: 'employeeCode:10031433', details: 'POST /api/admin/salary-components/mapping; groupId=01; componentCodes=[C01,C02,C03,C04,C05,C06,C07,C08] count=8; status=200; saved=true', ipAddress: '2001:0db8:85a3:0000:0000:8a2e:0370:7334', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36', correlationId: 'a1b2c3d4e5f6' })) });
+    }
     if (url.includes('/api/admin/super-admin')) return json({ superAdmins: [{ id: 1, userName: 'very.long.user.name1', domainName: 'BCSHRS1', isActive: true }], users: ['very.long.user.name1'], domains: ['BCSHRS1', 'BCSHRS2'] });
     return json([]);
   });
@@ -437,12 +449,12 @@ try {
     await nav.screenshot({ path: process.env.TEMP + `/sidebar-open-${theme}.png` });
     await nav.evaluate(() => document.querySelector('aside button[aria-label="Hide the menu"]').click());
     await wait(300);
-    check(`${theme}: collapsed, the sidebar is a narrow strip: Home, one icon per menu GROUP, the footer icons - all named`, await nav.evaluate(() => {
+    check(`${theme}: collapsed, the sidebar is a narrow strip: Home, Audit Logs (super admin), one icon per menu GROUP, the footer icons - all named`, await nav.evaluate(() => {
       const a = document.querySelector('aside'); const w = a.getBoundingClientRect().width;
       const vis = (e) => e.getClientRects().length > 0;
       const links = [...a.querySelectorAll('nav a')].filter(vis);
       const groups = [...a.querySelectorAll('nav button[aria-haspopup]')].filter(vis);
-      return w < 80 && links.length === 1 && groups.length === 3 && [...links, ...groups].every((l) => l.getAttribute('aria-label') && l.getAttribute('title') && l.textContent.trim() === '') && !!a.querySelector('button[aria-label="Show the menu"][aria-expanded="false"]');
+      return w < 80 && links.length === 2 && !!a.querySelector('nav a[href="/admin/audit-logs"][aria-label="Audit Logs"]') && groups.length === 3 && [...links, ...groups].every((l) => l.getAttribute('aria-label') && l.getAttribute('title') && l.textContent.trim() === '') && !!a.querySelector('button[aria-label="Show the menu"][aria-expanded="false"]');
     }), await nav.evaluate(() => String(document.querySelector('aside').getBoundingClientRect().width)));
     check(`${theme}: the strip has the page background (white in the light theme), not a dark one`, await nav.evaluate(() => getComputedStyle(document.querySelector('aside')).backgroundColor === getComputedStyle(document.querySelector('header')).backgroundColor));
     check(`${theme}: the collapse button sits above the part that scrolls and shows a double chevron`, await nav.evaluate(() => { const b = document.querySelector('aside button[aria-label="Show the menu"]'); let e = b.parentElement; while (e && e.tagName !== 'ASIDE') { if (getComputedStyle(e).overflowY === 'auto') return false; e = e.parentElement; } return !!b.querySelector('i.bi-chevron-double-right'); }));
@@ -542,6 +554,49 @@ try {
     const profitSaved = groupPosts.find((p) => p.url.endsWith('/save'))?.body;
     check(`${theme}: Profit Upload Save posts item, PF year, the chosen month and the rows to its own endpoint`, profitSaved && groupPosts[1].url.endsWith('/api/admin/pf-profit-upload/save') && profitSaved.item === 'CompanyProfit' && profitSaved.pfYear === '2025-2026' && profitSaved.month === 8 && profitSaved.rows.length === 2, JSON.stringify(groupPosts[1]));
     await pu.close();
+
+    // Audit Logs (L6): super admins only; the sidebar item, the search form, the table, an opened row, a search by request id, and the gate for a normal admin
+    superAdminStub = true;
+    activityRequests.length = 0;
+    const alg = await open(theme, true);
+    await alg.goto(`${base}/admin/audit-logs`, { waitUntil: 'networkidle0' });
+    await wait(500);
+    check(`${theme}: Audit Logs is in the sidebar of a super admin and shows the entries`, await alg.evaluate(() => !!document.querySelector('nav a[href="/admin/audit-logs"]') && document.querySelectorAll('main tbody tr').length === 3 && /Showing 1 to 50 of 75 entries/.test(document.body.innerText)));
+    check(`${theme}: Audit Logs asks for the last 7 days by default`, /from=\d{4}-\d{2}-\d{2}/.test(activityRequests[0] ?? '') && /to=\d{4}-\d{2}-\d{2}/.test(activityRequests[0] ?? ''), activityRequests[0]);
+    check(`${theme}: every Audit Logs input has a label and a placeholder`, await alg.evaluate(() => [...document.querySelectorAll('main form input')].every((i) => i.placeholder && document.querySelector(`label[for="${i.id}"]`))));
+    await axe(alg, `${theme} admin/audit-logs`);
+    await alg.evaluate(() => [...document.querySelectorAll('main tbody button')].find((b) => b.getAttribute('aria-expanded') === 'false').click());
+    await wait(300);
+    check(`${theme}: More opens the entry's IP, browser and request id (aria-expanded)`, await alg.evaluate(() => document.querySelector('main tbody button[aria-expanded="true"]') !== null && /a1b2c3d4e5f6/.test(document.querySelector('main tbody').innerText)));
+    await axe(alg, `${theme} admin/audit-logs entry opened`);
+    await alg.evaluate(() => [...document.querySelectorAll('main tbody button')].find((b) => b.textContent.includes('Show this request only')).click());
+    await wait(500);
+    check(`${theme}: "Show this request only" searches by the request id`, /correlationId=a1b2c3d4e5f6/.test(activityRequests.at(-1) ?? '') && await alg.evaluate(() => document.querySelector('#alg-cid').value === 'a1b2c3d4e5f6'), activityRequests.at(-1));
+    await alg.close();
+    superAdminStub = false;
+    const alg2 = await open(theme, true);
+    await alg2.goto(`${base}/admin/audit-logs`, { waitUntil: 'networkidle0' });
+    await wait(500);
+    check(`${theme}: a normal admin has no Audit Logs item and the page sends them to No privilege`, await alg2.evaluate(() => location.pathname === '/admin/no-privilege' && !document.querySelector('a[href="/admin/audit-logs"]')));
+    await alg2.close();
+    superAdminStub = true;
+
+    // L9: big prints made on the server: the progress ("Preparing… 640/2488"), a ready file with Download / Print, a failed one
+    printJobsStub = [
+      { jobId: 'a1', kind: 'payslip', status: 'Running', done: 640, total: 2488, position: 0, fileName: 'payslips.pdf', bytes: 0, pages: 0, error: null, createdAt: '2026-12-14T04:00:00Z' },
+      { jobId: 'b2', kind: 'employee-details', status: 'Ready', done: 900, total: 900, position: 0, fileName: 'employee-details.pdf', bytes: 5242880, pages: 900, error: null, createdAt: '2026-12-14T03:00:00Z', finishedAt: '2026-12-14T03:05:00Z', expiresAt: '2026-12-15T03:05:00Z' },
+      { jobId: 'c3', kind: 'investment-letter', status: 'Queued', done: 0, total: 400, position: 2, fileName: 'investment.pdf', bytes: 0, pages: 0, error: null, createdAt: '2026-12-14T04:01:00Z' },
+      { jobId: 'd4', kind: 'pf-certificate', status: 'Failed', done: 10, total: 500, position: 0, fileName: 'pf.pdf', bytes: 0, pages: 0, error: 'The PDF could not be made. Please try again.', createdAt: '2026-12-14T02:00:00Z' },
+    ];
+    const pj = await open(theme, true);
+    await pj.goto(`${base}/admin/home`, { waitUntil: 'networkidle0' });
+    await wait(500);
+    check(`${theme}: a big print shows "Preparing… 640/2488" with a labelled progress bar`, await pj.evaluate(() => { const p = document.querySelector('section[aria-labelledby="print-jobs-title"] progress'); return !!p && p.max === 2488 && p.value === 640 && document.querySelector(`label[for="${p.id}"]`)?.textContent === 'Preparing… 640/2488'; }));
+    check(`${theme}: a ready big print has Download and Print, the queue position and the error are shown`, await pj.evaluate(() => { const t = document.querySelector('section[aria-labelledby="print-jobs-title"]').innerText; const b = [...document.querySelectorAll('section[aria-labelledby="print-jobs-title"] button')].map((x) => x.textContent.trim()); return b.includes('Download') && b.includes('Print') && b.filter((x) => x === 'Cancel').length === 2 && b.filter((x) => x === 'Remove').length === 2 && /900 pages, 5\.0 MB/.test(t) && /position 2/.test(t) && /could not be made/.test(t); }));
+    check(`${theme}: the big-print buttons are at least 32px high`, await pj.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="print-jobs-title"] button')].every((b) => b.getBoundingClientRect().height >= 32)));
+    await axe(pj, `${theme} admin/home big prints`);
+    await pj.close();
+    printJobsStub = [];
 
     // Payroll History: the list comes one page at a time with the shared pager
     const ph = await open(theme, true);
@@ -900,7 +955,7 @@ try {
     const signedIn = [
       ...['dashboard', 'change-password', 'contact', 'add-mobile', 'change-username'].map((p) => '/member/' + p),
       ...['home', 'users', 'users/by-role', 'users/by-company', 'users/new', 'user-role-assignment', 'web-events', 'role-web-reports', 'roles', 'companies', 'menu-catalogue', 'role-web-menus',
-        'payroll-report-access', 'monthly-payroll-report-access', 'upload-header', 'invalid-credentials', 'salary-sheet', 'cost-analysis', 'payroll-history', 'upload-excel', 'audit-log',
+        'payroll-report-access', 'monthly-payroll-report-access', 'upload-header', 'invalid-credentials', 'salary-sheet', 'cost-analysis', 'payroll-history', 'upload-excel', 'audit-log', 'audit-logs',
         'salary-component-groups', 'deduction-component-groups', 'deduction-component-sorting', 'deduction-component-mapping', 'pf-balance-upload', 'profit-upload', 'pf-year', 'instant-message',
         'salary-component-sorting', 'salary-component-mapping', 'section50-mapping', 'employee-basic-info', 'employee-basic-info/new', 'lookup-master', 'job-info', 'super-admin', 'change-password'].map((p) => '/admin/' + p),
     ];
