@@ -29,6 +29,7 @@ public class RoleEventRow
 /// </summary>
 [ApiController]
 [Route("api/admin/reports")]
+[LogDataAccess]      // L7: the salary sheet reports are logged; company, filters, access and limit are [NoActivityLog]
 [Authorize(Policy = BCSHRS.Data.AuthServiceExtensions.DesktopAdminPolicy)]
 public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
 {
@@ -59,30 +60,30 @@ public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
         await _foundation.GetCompanyAsync(Domain, User.FindFirstValue("companyCode") ?? "", ProfileId, ct) ?? throw new InvalidOperationException("Company not found.");
 
     /// <summary>The company information object (income year, report switches, deduction captions, number of months ...).</summary>
-    [HttpGet("company")]
+    [HttpGet("company"), NoActivityLog]
     public async Task<IActionResult> Company(CancellationToken ct) => Ok(await CompanyAsync(ct));
 
     // ---- the loaders of the selection page (page flag: SalarySheet, Read) ------------------------------------------------------------------------------
-    [HttpGet("filters/income-years"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/income-years"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> IncomeYears(CancellationToken ct) => Ok(await _foundation.IncomeYearsAsync(Domain, (await CompanyAsync(ct)).CompanyCode, ct) ?? []);
 
-    [HttpGet("filters/divisions"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/divisions"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> Divisions(CancellationToken ct) => Ok((await _foundation.DivisionsAsync(Domain, (await CompanyAsync(ct)).CompanyCode, ct)).Select(x => new { divisionName = x.Name, divisionCode = x.Code }));
 
-    [HttpGet("filters/locations"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/locations"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> Locations(CancellationToken ct) => Ok((await _foundation.LocationsAsync(Domain, (await CompanyAsync(ct)).CompanyCode, ct)).Select(x => new { branchName = x.Name, branchCode = x.Code }));
 
-    [HttpGet("filters/cost-centers"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/cost-centers"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> CostCenters(CancellationToken ct) => Ok((await _foundation.CostCentersAsync(Domain, (await CompanyAsync(ct)).CompanyCode, ct)).Select(x => new { costcenterName = x.Name, costcenterCode = x.Code }));
 
-    [HttpGet("filters/emp-categories"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/emp-categories"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> EmpCategories(CancellationToken ct) => Ok(await _lists.EmpCategoriesAsync(Domain, ct) ?? []);
 
     /// <summary>
     /// LoadCurrentDate + the hidden CurrentMonth value: the latest month of the salary log. 200 { absoluteMonth, monthRemaining, currentDate, label, noOfMonth };
     /// 404 when the company has no salary log yet (the legacy left the date boxes empty). <c>noOfMonth</c> is the company's number of months (CalculateLimit).
     /// </summary>
-    [HttpGet("filters/current-month"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/current-month"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> CurrentMonth(CancellationToken ct)
     {
         var company = await CompanyAsync(ct);
@@ -93,7 +94,7 @@ public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
     }
 
     /// <summary>LoadCurrencyDropDownList: the currencies of the current month's salary log (the legacy failed with a NullReference when there is none).</summary>
-    [HttpGet("filters/currencies"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("filters/currencies"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> Currencies(CancellationToken ct)
     {
         var company = await CompanyAsync(ct);
@@ -105,7 +106,7 @@ public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
     /// The selection page's WebMethod GetReportAccess = WebMenuManager.GetRoleWebReports(roleId): every web event of the module (the report buttons) with the flags of the
     /// admin's role (a button without a role row is not selectable). The legacy WebMethod had no menu check, only the session.
     /// </summary>
-    [HttpGet("access")]
+    [HttpGet("access"), NoActivityLog]
     public async Task<IActionResult> Access(CancellationToken ct)
     {
         var name = User.FindFirstValue("name");
@@ -129,7 +130,7 @@ public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
     /// CalculateLimit of the selection page for a typed period (dates as typed, "MMM-yyyy" or any date): the start / end the viewers receive. The vertical reports and
     /// Section 50 skip this rule in the legacy; the report endpoints decide per report.
     /// </summary>
-    [HttpGet("limit"), HasPermission(WebEventValue.SalarySheet, Operation.Read)]
+    [HttpGet("limit"), HasPermission(WebEventValue.SalarySheet, Operation.Read), NoActivityLog]
     public async Task<IActionResult> Limit([FromQuery] string from, [FromQuery] string to, CancellationToken ct)
     {
         var company = await CompanyAsync(ct);
@@ -264,7 +265,7 @@ public class AdminSalarySheetReportsController : ControllerBase, IActionFilter
     /// CostAnalysisReport.aspx LoadCurrentDate: the default boxes — the month BEFORE the current salary month and the current salary month ("MMM-yyyy"). 404 without a salary log.
     /// Page menu: CostAnalysisReport (34) Read.
     /// </summary>
-    [HttpGet("cost-analysis/defaults"), HasPermission(WebEventValue.CostAnalysisReport, Operation.Read)]
+    [HttpGet("cost-analysis/defaults"), HasPermission(WebEventValue.CostAnalysisReport, Operation.Read), NoActivityLog]
     public async Task<IActionResult> CostAnalysisDefaults(CancellationToken ct)
     {
         var company = await CompanyAsync(ct);

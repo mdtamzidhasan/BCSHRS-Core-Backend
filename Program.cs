@@ -8,6 +8,9 @@ if (builder.Configuration["Logging:File:Path"] is { Length: > 0 } logPath)
     builder.Logging.AddProvider(new FileLoggerProvider(logPath,
         builder.Configuration.GetValue("Logging:File:MaxSizeKB", 500), builder.Configuration.GetValue("Logging:File:MaxBackups", 2), builder.Configuration.GetValue("Logging:File:DetailLog", true)));
 
+// the technical log (NEW): one JSON line per log entry in a daily file, kept AppLog:RetainDays (90) days; see Services/Utility/AppLogging.cs
+var appLogPath = builder.AddBcshrsAppLog();
+
 builder.Services.AddControllers();
 
 // ASP.NET Core Identity (BCSHRS_idp) + member login, OTP, JWT, password rules, forgot-password, permission policy
@@ -29,6 +32,9 @@ var app = builder.Build();
 
 // first: behind a known proxy the client IP and scheme come from X-Forwarded-For / -Proto (login log, rate limits, HTTPS redirect)
 if (behindProxy) app.UseForwardedHeaders();
+
+// one log line per request (method, path without query, status, ms, user, company, IP) + the X-Correlation-Id header; before the error pages so it sees the final status
+app.UseBcshrsRequestLog();
 
 if (app.Environment.IsDevelopment())
 {
@@ -58,5 +64,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+AppLogging.LogStartup(app, appLogPath);
 
 app.Run();

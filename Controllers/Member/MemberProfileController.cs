@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,6 +35,8 @@ public class MemberProfileController : ControllerBase, IActionFilter
     public async Task<IActionResult> AddMobile([FromBody] MobileBody body, CancellationToken ct)
     {
         var r = await _profile.AddMobileAsync(User.FindFirstValue("companyCode") ?? "", User.FindFirstValue("employeeId") ?? "", body.Mobile, ct);
+        HttpContext.Audit(new ActivityEvent(ActivityCategory.Auth, "MobileChange", r.Status == 200 ? ActivityOutcome.Success : ActivityOutcome.Failure, "Employee",
+            User.FindFirstValue("employeeId"), (r.Status == 200 ? "Mobile number saved: " + ActivityLog.MaskPhone(body.Mobile) : r.Message)));
         return StatusCode(r.Status, new { message = r.Message });
     }
 
@@ -49,6 +52,8 @@ public class MemberProfileController : ControllerBase, IActionFilter
     {
         if (!Guid.TryParse(User.FindFirstValue("sub"), out var id)) return Forbid();
         var r = await _profile.ChangeUserNameAsync(id, body.UserName, ct);
+        HttpContext.Audit(new ActivityEvent(ActivityCategory.Auth, "UserNameChange", r.Status == 200 ? ActivityOutcome.Success : ActivityOutcome.Failure, "MemberUser",
+            id.ToString(), r.Status == 200 ? $"User name changed to \"{body.UserName?.Trim()}\"." : r.Message));
         return StatusCode(r.Status, new { message = r.Message });
     }
 }

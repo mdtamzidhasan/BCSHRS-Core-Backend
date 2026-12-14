@@ -17,6 +17,7 @@ namespace BCSHRS.Controllers.Admin;
 /// </summary>
 [ApiController]
 [Route("api/admin/home-reports")]
+[LogDataAccess]      // L7: every report GET is logged (who opened whose data); the lists and pickers below are [NoActivityLog]
 [Authorize(Policy = BCSHRS.Data.AuthServiceExtensions.DesktopAdminPolicy)]
 public partial class AdminHomeReportsController : ControllerBase, IActionFilter
 {
@@ -89,7 +90,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// Page_Load of the page: every list of the filter area in one answer — incomeYears (text), months ({ value = month number, text = name }), pfYears, departments (the name is the value), costCenters
     /// ({ name, code }) and empCategories.
     /// </summary>
-    [HttpGet("filters")]
+    [HttpGet("filters"), NoActivityLog]
     public async Task<IActionResult> Filters(CancellationToken ct)
     {
         var company = await CompanyAsync(ct);
@@ -109,7 +110,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// GetEmployeeList (the employee picker "Add Employee" and the list of Employee Details): the first 1000 employees ordered by code. type 1 / 2 = all, 3 = department name, 4 = costcenter code (type 5 = all,
     /// as the legacy). 404 when the company has no employee.
     /// </summary>
-    [HttpGet("employees")]
+    [HttpGet("employees"), NoActivityLog]
     public async Task<IActionResult> Employees([FromQuery] int type = 1, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (ScopeProblem(type, value) is { } problem) return Bad(problem);
@@ -170,6 +171,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.EmployeeDetails, ct)) return StatusCode(403, new { message = NoDetailsPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.PrintEmployeeCodesAsync(Domain, company.CompanyCode, type, value, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var code in codes ?? [])
         {
@@ -187,7 +189,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// GetInvestmentLetterEmployeeList: the employees of a scope that have an investment letter for the income year (the page list, one page per employee). The legacy had no flag check here and failed with a
     /// NullReference when the list was empty; the report flag (event Investment, 6) is checked now and an empty list is a 404 <c>{message}</c>.
     /// </summary>
-    [HttpGet("investment/employees")]
+    [HttpGet("investment/employees"), NoActivityLog]
     public async Task<IActionResult> InvestmentEmployees([FromQuery] string incomeYear, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (!ValidIncomeYear(incomeYear)) return Bad("Income year must look like 2015-2016.");
@@ -239,6 +241,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Investment, ct)) return StatusCode(403, new { message = NoInvestmentPermission });
         var company = await CompanyAsync(ct);
         var people = await _scope.InvestmentEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(people?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var e in people ?? [])
         {
@@ -258,14 +261,12 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Investment, ct)) return StatusCode(403, new { message = NoInvestmentPermission });
         var company = await CompanyAsync(ct);
         var people = await _scope.InvestmentEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(people?.Count);      // L7: the employees of this print
         if (people is null) return NotFound(new { message = "Sorry, data is not available." });
-        var pages = new List<InvestmentLetterPage>();
-        foreach (var e in people)
-        {
-            var (data, message) = await _reports.InvestmentLetterAsync(Domain, company.CompanyCode, e.Code, incomeYear, company.CanExcludingPF, ct);
-            pages.Add(new InvestmentLetterPage(data, message));
-        }
-        return File(InvestmentLetterPdf.CreateMany(pages), "application/pdf", $"investment-letters-{incomeYear}.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("investment-letter", WebEventValue.Investment, people, $"investment-letters-{incomeYear}.pdf",
+            async (sp, item, token) => { var (data, message) = await sp.GetRequiredService<MemberReportService>().InvestmentLetterAsync(dom, company.CompanyCode, item.Code, incomeYear, company.CanExcludingPF, token); return new InvestmentLetterPage(data, message); },
+            pages => InvestmentLetterPdf.CreateMany(pages), ct);
     }
 
     // ---- 5. Yearly tax computation ----------------------------------------------------------------------------------------------------------------------
@@ -275,7 +276,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// GetYearlyTaxComputationEmployeeList: the employees of a scope with a salary row in the income year (one page per employee). The legacy had no flag check here; the report flag (event
     /// YearlyTaxComputation, 5) is checked now. Empty = 404 <c>{message}</c>.
     /// </summary>
-    [HttpGet("tax-yearly/employees")]
+    [HttpGet("tax-yearly/employees"), NoActivityLog]
     public async Task<IActionResult> TaxYearlyEmployees([FromQuery] string incomeYear, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (!ValidIncomeYear(incomeYear)) return Bad("Income year must look like 2015-2016.");
@@ -326,6 +327,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.YearlyTaxComputation, ct)) return StatusCode(403, new { message = NoTaxYearlyPermission });
         var company = await CompanyAsync(ct);
         var people = await _scope.YearlyTaxEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(people?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var e in people ?? [])
         {
@@ -345,10 +347,12 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.YearlyTaxComputation, ct)) return StatusCode(403, new { message = NoTaxYearlyPermission });
         var company = await CompanyAsync(ct);
         var people = await _scope.YearlyTaxEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(people?.Count);      // L7: the employees of this print
         if (people is null) return NotFound(new { message = "Sorry, data is not available." });
-        var docs = new List<ReportDocument>();
-        foreach (var e in people) docs.Add(await _reports.YearlyTaxPageAsync(Domain, company.CompanyCode, e.Code, incomeYear, company.CurrentIncomeYear, newBuilder: true, ct));
-        return File(ReportDocumentPdf.CreateMany(docs), "application/pdf", $"tax-computation-yearly-{incomeYear}.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("tax-computation-yearly", WebEventValue.YearlyTaxComputation, people, $"tax-computation-yearly-{incomeYear}.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().YearlyTaxPageAsync(dom, company.CompanyCode, item.Code, incomeYear, company.CurrentIncomeYear, newBuilder: true, token),
+            docs => ReportDocumentPdf.CreateMany(docs), ct);
     }
 
     // ---- 9. Other reports (the PDF files HR published) ------------------------------------------------------------------------------------------------------
@@ -356,7 +360,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// PDFReport1 / GetPdfList(empCode): the PDF files published for ONE employee of the admin's company (the "Others  Reports" window). Report event Pdf (9, action name "PDF Report"): 403 <c>{message}</c> without
     /// CanRead (the legacy answered null = nothing). No file = 404 "Data not available ." (the legacy admin text has a space before the full stop). A list of <c>{ id, description, createdDate, fileName }</c>.
     /// </summary>
-    [HttpGet("pdfs")]
+    [HttpGet("pdfs"), NoActivityLog]
     public async Task<IActionResult> Pdfs([FromQuery] string empCode, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(empCode) || empCode.Length > 50) return Bad("Select an employee first.");
@@ -386,7 +390,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// GetCosttotheCompanyEmployeeList: the employees of a scope with a reimbursement in the month (one page per employee). The legacy had no flag check here; the report flag is checked now — the event is the legacy
     /// CosttotheCompany constant (3), the SAME number as the monthly tax computation. Nobody = 404 <c>{message}</c>.
     /// </summary>
-    [HttpGet("cost-to-the-company/employees")]
+    [HttpGet("cost-to-the-company/employees"), NoActivityLog]
     public async Task<IActionResult> CostEmployees([FromQuery] string incomeYear, [FromQuery] int month, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (!ValidIncomeYear(incomeYear)) return Bad("Income year must look like 2015-2016.");
@@ -438,6 +442,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.CosttotheCompany, ct)) return StatusCode(403, new { message = NoCostPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.CostToTheCompanyEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         var url = LogoUrl(company);
         var bytes = LogoBytes(company);
         var html = new System.Text.StringBuilder();
@@ -460,12 +465,14 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.CosttotheCompany, ct)) return StatusCode(403, new { message = NoCostPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.CostToTheCompanyEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         if (codes is null) return NotFound(new { message = "Sorry, data is not available." });
         var url = LogoUrl(company);
         var bytes = LogoBytes(company);
-        var docs = new List<ReportDocument>();
-        foreach (var code in codes) docs.Add(await _reports.CostToTheCompanyPageAsync(Domain, company.CompanyCode, code, incomeYear, month, url, bytes, ct));
-        return File(ReportDocumentPdf.CreateMany(docs), "application/pdf", $"cost-to-the-company-{incomeYear}-{month:00}.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("cost-to-the-company", WebEventValue.CosttotheCompany, codes, $"cost-to-the-company-{incomeYear}-{month:00}.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().CostToTheCompanyPageAsync(dom, company.CompanyCode, item, incomeYear, month, url, bytes, token),
+            docs => ReportDocumentPdf.CreateMany(docs), ct);
     }
 
     // ---- 7. PF certificate ------------------------------------------------------------------------------------------------------------------------------------
@@ -482,14 +489,16 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         var year = await _reports.PfYearAsync(Domain, company.CompanyCode, pfYear, ct);
         if (year is null) return null;                                                                       // the legacy list failed inside its try and answered null
         var period = MemberReportService.PfPeriodOf(pfYear, month, year.StartMonth);
-        return await _scope.PfEmployeesAsync(Domain, company.CompanyCode, type, value, period.StartMonth, period.EndMonth, ct);
+        var people = await _scope.PfEmployeesAsync(Domain, company.CompanyCode, type, value, period.StartMonth, period.EndMonth, ct);
+        HttpContext.ActivityCount(people?.Count);      // L7: the employees of the PF list / print
+        return people;
     }
 
     /// <summary>
     /// PFReportEmployeeList: the employees of a scope with salary data in the PF period (one page per employee). The legacy had no flag check here; the report flag (event PfCertificate, 7) is checked now.
     /// Nobody = 404 <c>{message}</c>.
     /// </summary>
-    [HttpGet("pf-certificate/employees")]
+    [HttpGet("pf-certificate/employees"), NoActivityLog]
     public async Task<IActionResult> PfCertificateEmployees([FromQuery] string pfYear, [FromQuery] int month, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (PfInputProblem(pfYear, month) is { } bad) return Bad(bad);
@@ -560,9 +569,10 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (people is null) return NotFound(new { message = "Sorry, data is not available." });
         var url = LogoUrl(company);
         var bytes = LogoBytes(company);
-        var docs = new List<ReportDocument>();
-        foreach (var e in people) docs.Add(await _reports.PfCertificatePageAsync(Domain, company.CompanyCode, company.CompanyName, e.Code, pfYear, month, url, bytes, ct));
-        return File(ReportDocumentPdf.CreateMany(docs), "application/pdf", $"pf-certificates-{pfYear}-{month:00}.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("pf-certificate", WebEventValue.PfCertificate, people, $"pf-certificates-{pfYear}-{month:00}.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().PfCertificatePageAsync(dom, company.CompanyCode, company.CompanyName, item.Code, pfYear, month, url, bytes, token),
+            docs => ReportDocumentPdf.CreateMany(docs), ct);
     }
 
     // ---- 6. Salary certificate ------------------------------------------------------------------------------------------------------------------------------
@@ -572,7 +582,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// GetSalaryCertificateEmployeeList: the employees of a scope that have a certificate for the income year (one page per employee). The legacy had no flag check here; the report flag (event SalaryCertificate, 6)
     /// is checked now. The legacy list lacked its first employee (a bug, fixed: see <c>SalaryCertificateEmployeesAsync</c>). No employee = 404 <c>{message}</c>.
     /// </summary>
-    [HttpGet("salary-certificate/employees")]
+    [HttpGet("salary-certificate/employees"), NoActivityLog]
     public async Task<IActionResult> SalaryCertificateEmployees([FromQuery] string incomeYear, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (!ValidIncomeYear(incomeYear)) return Bad("Income year must look like 2015-2016.");
@@ -620,6 +630,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.SalaryCertificate, ct)) return StatusCode(403, new { message = NoSalaryCertificatePermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.SalaryCertificateEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var code in codes ?? [])
         {
@@ -639,10 +650,12 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.SalaryCertificate, ct)) return StatusCode(403, new { message = NoSalaryCertificatePermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.SalaryCertificateEmployeesAsync(Domain, company.CompanyCode, type, value, incomeYear, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         if (codes is null or { Count: 0 }) return NotFound(new { message = "Sorry, data is not available." });
-        var docs = new List<ReportDocument>();
-        foreach (var code in codes) docs.Add(await _reports.SalaryCertificatePageAsync(Domain, company.CompanyCode, code, incomeYear, ct));
-        return File(ReportDocumentPdf.CreateMany(docs), "application/pdf", $"salary-certificates-{incomeYear}.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("salary-certificate", WebEventValue.SalaryCertificate, codes, $"salary-certificates-{incomeYear}.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().SalaryCertificatePageAsync(dom, company.CompanyCode, item, incomeYear, token),
+            docs => ReportDocumentPdf.CreateMany(docs), ct);
     }
 
     // ---- 4. Monthly tax computation -----------------------------------------------------------------------------------------------------------------------
@@ -655,7 +668,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// The list of the monthly tax computation page: the legacy button calls the same WebMethod as the payslip (PayrollReportEmployeeList), so the flag of the PAYSLIP event decides. 404 <c>{message}</c> when nobody
     /// has salary data in the month.
     /// </summary>
-    [HttpGet("tax-monthly/employees")]
+    [HttpGet("tax-monthly/employees"), NoActivityLog]
     public Task<IActionResult> TaxMonthlyEmployees([FromQuery] string incomeYear, [FromQuery] int month, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default) =>
         PayslipEmployees(incomeYear, month, type, value, ct);
 
@@ -703,6 +716,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Payslip, ct)) return StatusCode(403, new { message = NoPayrollPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.MonthlyEmployeeCodesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct, categoryColumn: null);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var code in codes ?? [])
         {
@@ -723,10 +737,12 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Payslip, ct)) return StatusCode(403, new { message = NoPayrollPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.MonthlyEmployeeCodesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct, categoryColumn: null);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         if (codes is null) return NotFound(new { message = NoSalaryData(incomeYear, month) });
-        var docs = new List<ReportDocument>();
-        foreach (var code in codes) docs.Add(await _reports.MonthlyTaxPageAsync(new MemberContext(Domain, company.CompanyCode, code, ProfileId), company, incomeYear, month, ct, admin: true));
-        return File(ReportDocumentPdf.CreateMany(docs), "application/pdf", $"tax-computation-monthly-{incomeYear}-{month:00}.pdf");
+        var (dom, pid) = (Domain, ProfileId);
+        return await ScopePdfAsync("tax-computation-monthly", WebEventValue.Payslip, codes, $"tax-computation-monthly-{incomeYear}-{month:00}.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().MonthlyTaxPageAsync(new MemberContext(dom, company.CompanyCode, item, pid), company, incomeYear, month, token, admin: true),
+            docs => ReportDocumentPdf.CreateMany(docs), ct);
     }
 
     // ---- 1. Payslip ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -734,7 +750,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
     /// PayrollReportEmployeeList: the employees of a scope that have salary in the month (the page's list, one page per employee); the legacy checked the role flag and answered null without it. 404 with the legacy
     /// "Sorry, Salary data for the month of ..." text when nobody has data.
     /// </summary>
-    [HttpGet("payslip/employees")]
+    [HttpGet("payslip/employees"), NoActivityLog]
     public async Task<IActionResult> PayslipEmployees([FromQuery] string incomeYear, [FromQuery] int month, [FromQuery] int type = 2, [FromQuery] string? value = null, CancellationToken ct = default)
     {
         if (!ValidIncomeYear(incomeYear)) return Bad("Income year must look like 2015-2016.");
@@ -793,6 +809,7 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Payslip, ct)) return StatusCode(403, new { message = NoPayrollPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.MonthlyEmployeeCodesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         var html = new System.Text.StringBuilder();
         foreach (var code in codes ?? [])
         {
@@ -817,14 +834,13 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.Payslip, ct)) return StatusCode(403, new { message = NoPayrollPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.MonthlyEmployeeCodesAsync(Domain, company.CompanyCode, type, value, incomeYear, month, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         if (codes is null) return NotFound(new { message = "Sorry, Salary data for the month of " + MemberReportService.MonthName(month) + "," + MemberReportService.CalculationYear(incomeYear, month) + "  for the income year " + incomeYear + " is not available in the system." });
-        var pages = new List<PayslipPage>();
-        foreach (var code in codes)
-        {
-            var (data, message) = await _reports.PayslipDataAsync(new MemberContext(Domain, company.CompanyCode, code, ProfileId), company, incomeYear, month, ct, admin: true);
-            pages.Add(new PayslipPage(data, message));
-        }
-        return File(PayslipPdf.CreateMany(pages, LogoBytes(company), admin: true), "application/pdf", $"payslips-{incomeYear}-{month:00}.pdf");
+        var (dom, pid) = (Domain, ProfileId);
+        var logo = LogoBytes(company);
+        return await ScopePdfAsync("payslip", WebEventValue.Payslip, codes, $"payslips-{incomeYear}-{month:00}.pdf",
+            async (sp, item, token) => { var (data, message) = await sp.GetRequiredService<MemberReportService>().PayslipDataAsync(new MemberContext(dom, company.CompanyCode, item, pid), company, incomeYear, month, token, admin: true); return new PayslipPage(data, message); },
+            pages => PayslipPdf.CreateMany(pages, logo, admin: true), ct);
     }
 
     /// <summary>
@@ -838,9 +854,11 @@ public partial class AdminHomeReportsController : ControllerBase, IActionFilter
         if (!await CanReadReportAsync(WebEventValue.EmployeeDetails, ct)) return StatusCode(403, new { message = NoDetailsPermission });
         var company = await CompanyAsync(ct);
         var codes = await _scope.PrintEmployeeCodesAsync(Domain, company.CompanyCode, type, value, ct);
+        HttpContext.ActivityCount(codes?.Count);      // L7: the employees of this print
         if (codes is null) return NotFound(new { message = "Sorry, data is not available." });
-        var people = new List<EmployeeDetailsInfo?>();
-        foreach (var code in codes) people.Add(await _reports.EmployeeDetailsAsync(Domain, company.CompanyCode, code, ct));
-        return File(MemberReportService.EmployeeDetailsPdf(people, MemberReportService.IsGiz(company.CompanyCode)), "application/pdf", "employee-details.pdf");
+        var dom = Domain;
+        return await ScopePdfAsync("employee-details", WebEventValue.EmployeeDetails, codes, "employee-details.pdf",
+            (sp, item, token) => sp.GetRequiredService<MemberReportService>().EmployeeDetailsAsync(dom, company.CompanyCode, item, token),
+            people => MemberReportService.EmployeeDetailsPdf(people, MemberReportService.IsGiz(company.CompanyCode)), ct);
     }
 }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BCSHRS.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -30,6 +31,9 @@ public class MemberContactController : ControllerBase, IActionFilter
     {
         if (!Guid.TryParse(User.FindFirstValue("sub"), out var userId)) return Forbid();
         var result = await _contact.SendAsync(userId, User.FindFirstValue("employeeId") ?? "", User.FindFirstValue("companyCode") ?? "", body.Message, ct);
+        // L8: the comment itself is never logged; the mail is also an EmailSend row
+        HttpContext.Audit(new ActivityEvent(ActivityCategory.Message, "ContactUs", ActivityLog.OutcomeOf(result.Status), TargetType: "Contact",
+            Details: $"status={result.Status}; length={(body.Message ?? "").Length}" + (result.Status >= 400 ? "; message=" + result.Message : "")));
         return StatusCode(result.Status, new { message = result.Message });
     }
 }

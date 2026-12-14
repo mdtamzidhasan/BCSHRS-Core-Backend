@@ -101,6 +101,10 @@ public class OtpService
     }
 
     /// <summary>Checks a typed code. Returns the user id of the challenge when it is right; the challenge is then used up.</summary>
+    /// <summary>The challenge as it is (any purpose, used or not, expired or not), read only: for the audit log, to name the user of a failed OTP step.</summary>
+    public Task<OtpChallenge?> PeekAsync(Guid id, CancellationToken ct = default) =>
+        _ctx.OtpChallenges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
+
     public async Task<(OpResult Result, Guid UserId)> VerifyAsync(Guid id, string purpose, string? typedCode, CancellationToken ct = default)
     {
         var (res, ch) = await VerifyChallengeAsync(id, purpose, typedCode, ct);

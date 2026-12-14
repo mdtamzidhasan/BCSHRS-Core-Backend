@@ -95,7 +95,7 @@ public class AdminUploadExcelController : ControllerBase, IActionFilter
     /// ReadData (Basic Information, Earnings, Deduction, Effective Date): the lines of the worksheet — { id, employeeCode, employeeName, employeeDesignation, fieldValue, status … } — status false = the
     /// code is not an employee of the company (the page showed such a line in red). The columns are counted from 1.
     /// </summary>
-    [HttpPost("read"), HasPermission(WebEventValue.UploadExcel, Operation.Read)]
+    [HttpPost("read"), HasPermission(WebEventValue.UploadExcel, Operation.Read), NoActivityLog]   // preview only, nothing is saved
     public async Task<IActionResult> Read([FromBody] ReadRequest request, CancellationToken ct)
     {
         try
@@ -115,7 +115,7 @@ public class AdminUploadExcelController : ControllerBase, IActionFilter
     /// ReadDataNewEmployee: the employees of the fixed template as the four tables of the page (Fundaments, JOB SPECIFICATION, Bank Advice, miscellaneous). A row that cannot be converted is left out.
     /// 200 { count, tabs }.
     /// </summary>
-    [HttpPost("read-new-employee"), HasPermission(WebEventValue.UploadExcel, Operation.Read)]
+    [HttpPost("read-new-employee"), HasPermission(WebEventValue.UploadExcel, Operation.Read), NoActivityLog]   // preview only
     public async Task<IActionResult> ReadNewEmployee([FromBody] ReadNewEmployeeRequest request, CancellationToken ct)
     {
         try

@@ -15,6 +15,7 @@ namespace BCSHRS.Controllers.Member;
 /// </summary>
 [ApiController]
 [Route("api/member/reports")]
+[LogDataAccess]      // L7: the member opening their own reports is logged; home and the PDF list are [NoActivityLog]
 [Authorize]
 public partial class MemberReportsController : ControllerBase, IActionFilter
 {
@@ -78,7 +79,7 @@ public partial class MemberReportsController : ControllerBase, IActionFilter
     /// starts on (<c>defaultMonth</c>), the PF Year list (<c>pfYears</c>), which report buttons are shown (<c>access</c>: the company switches; two GIZ employees lose the tax computations and the investment
     /// letter) and the company notification for a member without a valid mobile number (<c>notification</c>, or null). The legacy page was for the roles "member" and "Manager" only (403 otherwise).
     /// </summary>
-    [HttpGet("home")]
+    [HttpGet("home"), NoActivityLog]
     public async Task<IActionResult> Home(CancellationToken ct)
     {
         if (Who() is not { } who) return Bad("Your account has no company or employee code.");
@@ -261,7 +262,7 @@ public partial class MemberReportsController : ControllerBase, IActionFilter
     /// without CanRead (the legacy answered null = nothing); then the company switch CanSeePDFReport (the legacy only hid the button; the API checks it now): 403. No file = 404 "Data not available.".
     /// The answer is a list of <c>{ id, description, createdDate, fileName }</c>; the file itself is <c>pdfs/{id}/file</c>.
     /// </summary>
-    [HttpGet("pdfs")]
+    [HttpGet("pdfs"), NoActivityLog]
     public async Task<IActionResult> Pdfs(CancellationToken ct)
     {
         if (Who() is not { } who) return Bad("Your account has no company or employee code.");

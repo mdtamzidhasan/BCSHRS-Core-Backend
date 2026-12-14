@@ -30,9 +30,10 @@ public class TokenService
     private readonly JwtOptions _jwt;
     private readonly TimeProvider _time;
     private readonly DesktopSessionService _desktop;
+    private readonly IActivityLog _activity;
 
-    public TokenService(IdpDbContext ctx, IdentityUserManager users, LegacySql sql, IOptions<JwtOptions> jwt, TimeProvider time, DesktopSessionService desktop)
-    { _ctx = ctx; _users = users; _sql = sql; _jwt = jwt.Value; _time = time; _desktop = desktop; }
+    public TokenService(IdpDbContext ctx, IdentityUserManager users, LegacySql sql, IOptions<JwtOptions> jwt, TimeProvider time, DesktopSessionService desktop, IActivityLog activity)
+    { _ctx = ctx; _users = users; _sql = sql; _jwt = jwt.Value; _time = time; _desktop = desktop; _activity = activity; }
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
     private static string Sha256(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
@@ -120,7 +121,17 @@ public class TokenService
         if (old is null || (old.DesktopUser != null) != desktop) return null;
 
         if (old.RevokedAt != null)                                   // a rotated/revoked token is presented again: assume it was stolen
-        { await RevokeFamilyAsync(old.FamilyId, ct); return null; }
+        {
+            await RevokeFamilyAsync(old.FamilyId, ct);
+            // audit log (L3): only a token that was ROTATED (replaced by a newer one) is a theft sign; one revoked by a logout is just an old tab
+            if (old.ReplacedById != null)
+            {
+                var (name, type, company) = await OwnerAsync(old);
+                _activity.Write(new ActivityEvent(ActivityCategory.Security, "RefreshTokenReuse", ActivityOutcome.Denied, "Session", old.FamilyId.ToString(),
+                    "An already used refresh token was presented again (possible theft): every session of this sign-in was ended.", name, type, company));
+            }
+            return null;
+        }
         if (old.ExpiresAt <= UtcNow) return null;
         return old;
     }
@@ -167,11 +178,22 @@ public class TokenService
     public async Task RevokeFamilyAsync(Guid familyId, CancellationToken ct = default) =>
         await _ctx.RefreshTokens.Where(t => t.FamilyId == familyId && t.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, UtcNow), ct);
 
-    public async Task RevokeAsync(string refreshToken, CancellationToken ct = default)
+    /// <summary>Logout: ends the sign-in (the whole token family). Returns who was signed in (for the audit log), or null for an unknown token.</summary>
+    public async Task<(string? UserName, string UserType, string? CompanyCode)?> RevokeAsync(string refreshToken, CancellationToken ct = default)
     {
         var hash = Sha256(refreshToken);
         var t = await _ctx.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(x => x.TokenHash == hash, ct);
-        if (t != null) await RevokeFamilyAsync(t.FamilyId, ct);
+        if (t is null) return null;
+        await RevokeFamilyAsync(t.FamilyId, ct);
+        return await OwnerAsync(t);
+    }
+
+    /// <summary>Who a refresh token belongs to: the admin (TT_USERS name + company) or the member (user name + company).</summary>
+    private async Task<(string? UserName, string UserType, string? CompanyCode)> OwnerAsync(RefreshToken t)
+    {
+        if (t.DesktopUser != null) return (t.DesktopUser, Desktop, t.DesktopCompany);
+        var user = t.UserId is { } id ? await _users.FindByIdAsync(id.ToString()) : null;
+        return (user?.UserName, Member, user?.CompanyId);
     }
 
     /// <summary>Every login of an admin (all companies): after a password change nobody stays logged in with the old password.</summary>

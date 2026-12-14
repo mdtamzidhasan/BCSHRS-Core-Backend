@@ -56,14 +56,23 @@ public class AuthService
     private readonly OtpOptions _otpOptions;
     private readonly TimeProvider _time;
     private readonly ILogger<AuthService> _log;
+    private readonly IActivityLog _activity;
 
     public AuthService(IdpDbContext ctx, IdentityUserManager users, LegacySql sql, IEmployeeDirectory employees, OtpService otp, IMessageSender sender,
         TokenService tokens, PasswordService passwords, IOptions<SecurityPolicyOptions> policy, IOptions<JwtOptions> jwt, IOptions<OtpOptions> otpOptions,
-        TimeProvider time, ILogger<AuthService> log)
+        TimeProvider time, ILogger<AuthService> log, IActivityLog activity)
     {
         _ctx = ctx; _users = users; _sql = sql; _employees = employees; _otp = otp; _sender = sender; _tokens = tokens; _passwords = passwords;
-        _policy = policy.Value; _jwt = jwt.Value; _otpOptions = otpOptions.Value; _time = time; _log = log;
+        _policy = policy.Value; _jwt = jwt.Value; _otpOptions = otpOptions.Value; _time = time; _log = log; _activity = activity;
     }
+
+    // ---- audit log (L3): one row per sign-in step; never the password or the code ------------------------------------------------------
+    private void Audit(string action, string outcome, string? userName, string? company, string? details, string category = ActivityCategory.Auth) =>
+        _activity.Write(new ActivityEvent(category, action, outcome, "MemberUser", userName, details, userName, TokenService.Member, company));
+
+    /// <summary>The member of a challenge (for the audit row of an OTP step that failed before the user was known).</summary>
+    private async Task<AppUser?> ChallengeUserAsync(Guid challengeId, CancellationToken ct) =>
+        await _otp.PeekAsync(challengeId, ct) is { UserId: { } id } ? await _users.FindByIdAsync(id.ToString()) : null;
 
     private DateTime LocalNow => _time.GetLocalNow().DateTime;       // the legacy columns hold server local time
 
@@ -99,6 +108,23 @@ public class AuthService
 
     // ---- login ------------------------------------------------------------------------------------------------------------------------------
     public async Task<LoginResult> LoginAsync(string userName, string password, string? ip, CancellationToken ct = default)
+    {
+        var res = await LoginCoreAsync(userName, password, ip, ct);
+        var typed = (userName ?? "").Trim();
+        var company = res.Tokens?.User.CompanyCode;
+        switch (res.Status)
+        {
+            case LoginStatus.Authenticated: Audit("Login", ActivityOutcome.Success, res.Tokens?.User.UserName ?? typed, company, "Signed in without a code (Otp:Enabled = false)."); break;
+            case LoginStatus.OtpRequired: Audit("LoginPassword", ActivityOutcome.Success, typed, null, "Password correct; a verification code is required."); break;
+            case LoginStatus.PasswordExpired: Audit("Login", ActivityOutcome.Denied, typed, null, "Password expired: a new password must be set."); break;
+            case LoginStatus.NotApproved: Audit("Login", ActivityOutcome.Denied, typed, null, "Account not approved."); break;
+            case LoginStatus.Locked: Audit("Login", ActivityOutcome.Denied, typed, null, "Account locked."); break;
+            default: Audit("Login", ActivityOutcome.Failure, typed, null, res.Message == BadLogin ? "Unknown user name or empty password." : "Wrong password or inactive employee."); break;
+        }
+        return res;
+    }
+
+    private async Task<LoginResult> LoginCoreAsync(string userName, string password, string? ip, CancellationToken ct)
     {
         var user = string.IsNullOrWhiteSpace(userName) ? null : await _users.FindByNameAsync(LegacyPassword.HtmlEncode(LegacyPassword.CheckScript(userName)));   // legacy: ValidateUser(HtmlEncode(checkScript(user)), ...)
         if (user is null || string.IsNullOrEmpty(password)) return new LoginResult(LoginStatus.InvalidCredentials, BadLogin);
@@ -150,14 +176,25 @@ public class AuthService
 
     private async Task<LoginResult> WrongPasswordAsync(AppUser user, string? ip, CancellationToken ct)
     {
+        var wasLocked = LockoutPolicy.IsLocked(user);
         LockoutPolicy.RegisterFailure(user, LocalNow, _policy.MaxInvalidPasswordAttempts, _policy.PasswordAttemptWindowMinutes);
         await _users.UpdateAsync(user);
+        if (!wasLocked && LockoutPolicy.IsLocked(user))
+            Audit("AccountLocked", ActivityOutcome.Denied, user.UserName, user.CompanyId, $"Locked after {_policy.MaxInvalidPasswordAttempts} wrong passwords.", ActivityCategory.Security);
         await _sql.LogInvalidCredentialAsync(_policy.ApplicationName, user.UserName!, ip, ct);    // the typed password is not logged
         return new LoginResult(LoginStatus.InvalidCredentials, BadPassword);
     }
 
     // ---- OTP of the login ---------------------------------------------------------------------------------------------------------------
     public async Task<OpResult> SendLoginOtpAsync(Guid challengeId, string channel, CancellationToken ct = default)
+    {
+        var res = await SendLoginOtpCoreAsync(challengeId, channel, ct);
+        var user = await ChallengeUserAsync(challengeId, ct);
+        Audit("OtpSend", res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, user?.UserName, user?.CompanyId, $"Sign-in code by {channel}" + (res.Ok ? "." : ": " + res.Error));
+        return res;
+    }
+
+    private async Task<OpResult> SendLoginOtpCoreAsync(Guid challengeId, string channel, CancellationToken ct)
     {
         var ch = await _otp.GetActiveAsync(challengeId, OtpService.Login, ct);
         if (ch is null) return new OpResult(false, OtpService.ExpiredMessage);
@@ -195,10 +232,20 @@ public class AuthService
     public async Task<(OpResult Result, TokenResult? Tokens)> VerifyLoginOtpAsync(Guid challengeId, string code, string? ip, CancellationToken ct = default)
     {
         var (res, userId) = await _otp.VerifyAsync(challengeId, OtpService.Login, code, ct);
-        if (!res.Ok) return (res, null);
+        if (!res.Ok)
+        {
+            var who = await ChallengeUserAsync(challengeId, ct);
+            Audit("OtpVerify", ActivityOutcome.Failure, who?.UserName, who?.CompanyId, "Sign-in code: " + res.Error);
+            return (res, null);
+        }
         var user = await _users.FindByIdAsync(userId.ToString());
-        if (user is null || !user.IsApproved || LockoutPolicy.IsLocked(user)) return (new OpResult(false, OtpService.ExpiredMessage), null);
+        if (user is null || !user.IsApproved || LockoutPolicy.IsLocked(user))
+        {
+            Audit("Login", ActivityOutcome.Denied, user?.UserName, user?.CompanyId, "Right code, but the account is missing, not approved or locked.");
+            return (new OpResult(false, OtpService.ExpiredMessage), null);
+        }
         var pair = await _tokens.IssueAsync(user, ip, ct);
+        Audit("Login", ActivityOutcome.Success, user.UserName, user.CompanyId, "Signed in with the verification code.");
         return (new OpResult(true), await ToResultAsync(pair, user));
     }
 
@@ -209,7 +256,10 @@ public class AuthService
         return pair is null || user is null ? null : await ToResultAsync(pair, user);
     }
 
-    public Task LogoutAsync(string refreshToken, CancellationToken ct = default) => _tokens.RevokeAsync(refreshToken, ct);
+    public async Task LogoutAsync(string refreshToken, CancellationToken ct = default)
+    {
+        if (await _tokens.RevokeAsync(refreshToken, ct) is { } who) Audit("Logout", ActivityOutcome.Success, who.UserName, who.CompanyCode, "Signed out.");
+    }
 
     public async Task<AuthUserInfo?> MeAsync(Guid userId)
     {
@@ -221,7 +271,10 @@ public class AuthService
     public async Task<OpResult> ChangePasswordAsync(Guid userId, string current, string newPassword, string confirm, CancellationToken ct = default)
     {
         var user = await _users.FindByIdAsync(userId.ToString());
-        return user is null ? new OpResult(false, SessionInvalid) : await _passwords.ChangeAsync(user, current, newPassword, confirm, ct);
+        if (user is null) return new OpResult(false, SessionInvalid);
+        var res = await _passwords.ChangeAsync(user, current, newPassword, confirm, ct);
+        Audit("PasswordChange", res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, user.UserName, user.CompanyId, res.Ok ? "Password changed." : res.Error);
+        return res;
     }
 
     // ---- forgot password (ResetPassword.aspx wizard) ---------------------------------------------------------------------------------------
@@ -241,10 +294,19 @@ public class AuthService
             user = found.Count == 1 ? found[0] : null;          // two accounts with the same e-mail: ambiguous, treated as not found
         }
         else user = await _users.FindByNameAsync(input);
-        if (user is null) return new ForgotStartResult(new OpResult(false, InvalidUserOrEmail));
+        if (user is null)
+        {
+            Audit("ForgotPasswordStart", ActivityOutcome.Failure, isEmail ? ActivityLog.MaskEmail(input) : input, null, "No account with this user name or e-mail.");
+            return new ForgotStartResult(new OpResult(false, InvalidUserOrEmail));
+        }
 
         var resolved = await ResolveEmployeeAsync(user, contact: true, ct);
-        if (resolved is null || resolved.Value.Employee is null) return new ForgotStartResult(new OpResult(false, InvalidUserOrEmail));
+        if (resolved is null || resolved.Value.Employee is null)
+        {
+            Audit("ForgotPasswordStart", ActivityOutcome.Failure, user.UserName, user.CompanyId, "The account has no employee record.");
+            return new ForgotStartResult(new OpResult(false, InvalidUserOrEmail));
+        }
+        Audit("ForgotPasswordStart", ActivityOutcome.Success, user.UserName, user.CompanyId, "Forgot password started.");
 
         var challenge = await _otp.CreateChallengeAsync(user.Id, OtpService.Forgot, ct);
         var emp = resolved.Value.Employee;
@@ -258,6 +320,14 @@ public class AuthService
 
     /// <summary>Step 2: the code goes to the e-mail / mobile of the EMPLOYEE record (server side, never an address sent by the client).</summary>
     public async Task<OpResult> ForgotSendAsync(Guid challengeId, string channel, CancellationToken ct = default)
+    {
+        var res = await ForgotSendCoreAsync(challengeId, channel, ct);
+        var user = await ChallengeUserAsync(challengeId, ct);
+        Audit("OtpSend", res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, user?.UserName, user?.CompanyId, $"Forgot-password code by {channel}" + (res.Ok ? "." : ": " + res.Error));
+        return res;
+    }
+
+    private async Task<OpResult> ForgotSendCoreAsync(Guid challengeId, string channel, CancellationToken ct)
     {
         var ch = await _otp.GetActiveAsync(challengeId, OtpService.Forgot, ct);
         if (ch is null) return new OpResult(false, OtpService.ExpiredMessage);
@@ -276,11 +346,17 @@ public class AuthService
     public async Task<(OpResult Result, Guid? ResetRequestId)> ForgotVerifyAsync(Guid challengeId, string code, CancellationToken ct = default)
     {
         var (res, userId) = await _otp.VerifyAsync(challengeId, OtpService.Forgot, code, ct);
-        if (!res.Ok) return (res, null);
+        if (!res.Ok)
+        {
+            var who = await ChallengeUserAsync(challengeId, ct);
+            Audit("OtpVerify", ActivityOutcome.Failure, who?.UserName, who?.CompanyId, "Forgot-password code: " + res.Error);
+            return (res, null);
+        }
         var user = await _users.FindByIdAsync(userId.ToString());
         if (user is null) return (new OpResult(false, OtpService.ExpiredMessage), null);
         var requestId = Guid.NewGuid();
         await _sql.SaveResetRequestAsync(null, _policy.ApplicationName, user.UserName!, requestId, false, ct);
+        Audit("OtpVerify", ActivityOutcome.Success, user.UserName, user.CompanyId, "Forgot-password code correct; the user may set a new password.");
         return (new OpResult(true), requestId);
     }
 
@@ -297,9 +373,14 @@ public class AuthService
 
         await using var tx = await _ctx.Database.BeginTransactionAsync(ct);          // password change + "request used" are one unit (legacy: TransactionScope)
         var res = await _passwords.ResetAsync(user, newPassword, confirm, ct);
-        if (!res.Ok) return res;
+        if (!res.Ok)
+        {
+            Audit("PasswordReset", ActivityOutcome.Failure, user.UserName, user.CompanyId, res.Error);
+            return res;
+        }
         await _sql.SaveResetRequestAsync(req.Id, _policy.ApplicationName, user.UserName!, req.SessionId, true, ct);
         await tx.CommitAsync(ct);
+        Audit("PasswordReset", ActivityOutcome.Success, user.UserName, user.CompanyId, "New password set (forgot password or expired password).");
         return new OpResult(true);
     }
 }

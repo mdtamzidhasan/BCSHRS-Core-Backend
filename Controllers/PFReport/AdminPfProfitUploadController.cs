@@ -42,7 +42,7 @@ public class AdminPfProfitUploadController : ControllerBase, IActionFilter
     });
 
     /// <summary>"ReadStart": the same multipart form and answer as the PF balance upload.</summary>
-    [HttpPost("read"), HasPermission(WebEventValue.ProfitUpload, Operation.Read), RequestSizeLimit(PfBalanceUploadService.MaxFileBytes + 1024 * 1024)]
+    [HttpPost("read"), HasPermission(WebEventValue.ProfitUpload, Operation.Read), RequestSizeLimit(PfBalanceUploadService.MaxFileBytes + 1024 * 1024), NoActivityLog]   // preview only
     public async Task<IActionResult> Read([FromForm] IFormFile? file, [FromForm] string? worksheet, [FromForm] string? empCol, [FromForm] string? valueCol, CancellationToken ct)
     {
         if (file is null || file.Length == 0) return BadRequest(new { message = "Select a excel file to read." });

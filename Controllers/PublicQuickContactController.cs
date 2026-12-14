@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using BCSHRS.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,11 @@ public class PublicQuickContactController : ControllerBase
     public async Task<IActionResult> Send([FromBody] SendBody body, CancellationToken ct)
     {
         var result = await _contact.SendAsync(body.UserNameOrEmail, body.PhoneNumber, body.Comment, body.CaptchaChallengeId, body.CaptchaAnswer, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        // L8: nobody is signed in: the typed user name (an e-mail masked) names the sender; the comment and the phone number are never logged
+        var typed = (body.UserNameOrEmail ?? "").Trim();
+        HttpContext.Audit(new ActivityEvent(ActivityCategory.Message, "QuickContact", ActivityLog.OutcomeOf(result.Status), TargetType: "Help",
+            Details: $"status={result.Status}; length={(body.Comment ?? "").Length}" + (result.Status >= 400 ? "; message=" + result.Message : ""),
+            UserName: typed.Length == 0 ? null : typed.Contains('@') ? ActivityLog.MaskEmail(typed) : typed.Length > 60 ? typed[..60] : typed));
         return StatusCode(result.Status, new { message = result.Message });
     }
 }

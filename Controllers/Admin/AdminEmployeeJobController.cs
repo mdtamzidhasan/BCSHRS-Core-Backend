@@ -37,7 +37,7 @@ public class AdminEmployeeJobController : ControllerBase, IActionFilter
         await _job.CompanyInfoAsync(Domain, Company, ct) ?? throw new InvalidOperationException("Company not found.");
 
     /// <summary>GetEmployees: the current job info of every employee (sorted by code).</summary>
-    [HttpGet("employees"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read)]
+    [HttpGet("employees"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read), LogDataAccess]     // L7
     public async Task<IActionResult> Employees(CancellationToken ct) => Ok(await _job.EmployeesAsync(Domain, (await CompanyAsync(ct)).Code, "", ct) ?? []);
 
     [HttpGet("job-spaces"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read)]
@@ -51,7 +51,7 @@ public class AdminEmployeeJobController : ControllerBase, IActionFilter
         Ok(await _lists.DesignationsAsync(Domain, (await CompanyAsync(ct)).Code, spaceType, jobSpace, ct) ?? []);
 
     /// <summary>GetEarnings(code): the earnings of the employee for the current income year of the company.</summary>
-    [HttpGet("earnings"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read)]
+    [HttpGet("earnings"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read), LogDataAccess]     // L7: one employee's amounts
     public async Task<IActionResult> Earnings([FromQuery] string? code, CancellationToken ct)
     {
         var company = await CompanyAsync(ct);
@@ -59,7 +59,7 @@ public class AdminEmployeeJobController : ControllerBase, IActionFilter
     }
 
     /// <summary>GetDeduction(code): amounts, captions and switches of the deductions of the employee.</summary>
-    [HttpGet("deduction"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read)]
+    [HttpGet("deduction"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Read), LogDataAccess]     // L7
     public async Task<IActionResult> Deduction([FromQuery] string? code, CancellationToken ct) => Ok(await _job.DeductionAsync(Domain, await CompanyAsync(ct), code, ct));
 
     /// <summary>
@@ -67,7 +67,7 @@ public class AdminEmployeeJobController : ControllerBase, IActionFilter
     /// GET deduction / earnings for the shape). 200 { saved: true }; 400 { message } with the exception message (the legacy answered "1" or the message).
     /// Needs Create or Update of the EmployeeJobInfo menu (the legacy page showed the Save button by these flags).
     /// </summary>
-    [HttpPost("job-info"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Save)]
+    [HttpPost("job-info"), HasPermission(WebEventValue.EmployeeJobInfo, Operation.Save), ActivityLogFields("Transfer.EmpCode", "Deduction.EmpCode", "AddTransfer", "AddEarning", "AddDeduction", "Earnings")]
     public async Task<IActionResult> AddJobInfo(JobInfoModel jobInfo, CancellationToken ct)
     {
         var result = await _save.AddJobInfoAsync(Domain, Company, User.FindFirstValue("name") ?? "", jobInfo, ct);

@@ -1294,3 +1294,50 @@ POST {{host}}/api/auth/login
 Content-Type: application/json
 
 { "userName": "ratelimit.demo", "password": "wrong" }
+
+###############################################################################
+# Audit logging L5 (2026-12-14): the activity log, SUPER ADMINS ONLY (active TT_SuperAdmin row on BCSHRS1).
+# Sign in as a super admin first (admin login + OTP above), e.g. TAMZID locally. A normal admin gets 403 (logged as PermissionDenied).
+# Not the legacy Change Report (api/admin/audit-log-report).
+###############################################################################
+
+### L5.1 Can I see the Audit Logs page? Any desktop admin -> { superAdmin: true|false } (for the sidebar)
+GET {{host}}/api/admin/activity-log/access
+Authorization: Bearer {{adminToken}}
+
+### L5.2 Choices for the search form: categories, outcomes, userTypes, actions in the log, retainDays, maxPageSize
+GET {{host}}/api/admin/activity-log/filters
+Authorization: Bearer {{adminToken}}
+
+### L5.3 Search, newest first. from/to = yyyy-MM-dd Bangladesh days (default last 7, max 400). user/ip/text = contains;
+# company/category/action/outcome/userType/correlationId = exact. page from 1, pageSize 1..200 (50). Times come back in UTC ("Z").
+# Every search is logged itself (DataAccess "ActivityLog.Search").
+GET {{host}}/api/admin/activity-log?from=2026-12-01&to=2026-12-14&category=Auth&outcome=Failure&page=1&pageSize=50
+Authorization: Bearer {{adminToken}}
+
+###############################################################################
+# L9 - big scope prints as background jobs (no rate limit; one job at a time; file kept 1 day)
+# Any home-reports */print.pdf with more than PrintJobs:InstantMaxEmployees (100; payslip 20 by PrintJobs:InstantMaxByKind; owner 2026-12-14) employees answers 202 { jobId, status, done, total, position, ... }
+# instead of the PDF. Up to 100 the PDF comes at once, as before. Only the admin who started a job sees it.
+###############################################################################
+
+### L9.1 A big print (all employees) -> 202 with the job, or 200 with the PDF when 100 or fewer
+GET {{host}}/api/admin/home-reports/employee-details/print.pdf?type=2
+Authorization: Bearer {{adminToken}}
+
+### L9.2 My print jobs, newest first (Queued / Running / Building / Ready / Failed)
+GET {{host}}/api/admin/home-reports/print-jobs
+Authorization: Bearer {{adminToken}}
+
+### L9.3 One job: status, done/total ("Preparing... 640/2488"), position in the queue, expiresAt. 404 when gone (restart, 1 day, someone else's)
+@printJobId = 00000000-0000-0000-0000-000000000000
+GET {{host}}/api/admin/home-reports/print-jobs/{{printJobId}}
+Authorization: Bearer {{adminToken}}
+
+### L9.4 Download the ready PDF (the report permission is checked again; 409 when not ready)
+GET {{host}}/api/admin/home-reports/print-jobs/{{printJobId}}/file
+Authorization: Bearer {{adminToken}}
+
+### L9.5 Cancel a waiting / running job, or delete a ready file now
+DELETE {{host}}/api/admin/home-reports/print-jobs/{{printJobId}}
+Authorization: Bearer {{adminToken}}

@@ -49,7 +49,7 @@ public class AdminPfBalanceUploadController : ControllerBase, IActionFilter
     }
 
     /// <summary>"ReadStart": multipart form (file, worksheet, empCol, valueCol) -> { rows: [{ code, name, designation, amount, valid }] } or 400 { message } (the legacy alert text).</summary>
-    [HttpPost("read"), RequestSizeLimit(PfBalanceUploadService.MaxFileBytes + 1024 * 1024)]
+    [HttpPost("read"), RequestSizeLimit(PfBalanceUploadService.MaxFileBytes + 1024 * 1024), NoActivityLog]   // preview only, nothing is saved
     public async Task<IActionResult> Read([FromForm] IFormFile? file, [FromForm] string? worksheet, [FromForm] string? empCol, [FromForm] string? valueCol, CancellationToken ct)
     {
         if (!await AllowedAsync(Operation.Read)) return Forbid();

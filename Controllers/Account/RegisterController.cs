@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using BCSHRS.Security;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -48,6 +49,11 @@ public class RegisterController : ControllerBase
             request.CaptchaAnswer,
             request.AcceptTerms == true,
             ct);
+
+        // audit log (L3): the typed user name / company, the e-mail masked; never the password
+        HttpContext.Audit(new ActivityEvent(ActivityCategory.Auth, "Register", result.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, "MemberUser", request.UserName,
+            (result.Ok ? "Account created; e-mail verification sent" : result.Error) + $" (employee {request.EmployeeId}, e-mail {ActivityLog.MaskEmail(request.Email)}).",
+            request.UserName, TokenService.Member, request.CompanyCode));
 
         if (!result.Ok)
         {

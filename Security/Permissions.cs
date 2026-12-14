@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Memory;
@@ -86,6 +87,10 @@ public sealed class PermissionHandler : AuthorizationHandler<PermissionRequireme
     {
         var name = context.User.FindFirstValue("name");
         if (name is null || !int.TryParse(context.User.FindFirstValue("companyProfileId"), out var company)) return;
-        if (await _permissions.HasAsync(name, company, requirement.MenuId, requirement.Operation)) context.Succeed(requirement);
+        if (await _permissions.HasAsync(name, company, requirement.MenuId, requirement.Operation)) { context.Succeed(requirement); return; }
+        // audit log (L3): an admin tried a page or action the role does not allow (the answer stays the normal 403)
+        if (context.Resource is HttpContext http)
+            http.Audit(new ActivityEvent(ActivityCategory.Security, "PermissionDenied", ActivityOutcome.Denied, "Menu", requirement.MenuId.ToString(),
+                $"No {requirement.Operation} permission on menu {requirement.MenuId} for {http.Request.Method} {http.Request.Path.Value}."));
     }
 }

@@ -69,4 +69,5 @@ public class IdpDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<AdminPasswordResetRequest> AdminPasswordResetRequests => Set<AdminPasswordResetRequest>();
+    public DbSet<ActivityLogEntry> ActivityLog => Set<ActivityLogEntry>();
 }

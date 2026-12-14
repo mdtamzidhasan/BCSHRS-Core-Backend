@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
@@ -110,7 +111,12 @@ public sealed class AccountRateLimitAttribute(AccountLimit kind) : ActionFilterA
         if (key is null) return;
 
         if (!limiter.TryAcquire(key, limit, TimeSpan.FromMinutes(minutes), out var retry))
+        {
             context.Result = TooMany(context.HttpContext, retry);
+            // audit log (L3): which account was hammered (the key holds the typed user name / company / employee, never a password)
+            context.HttpContext.Audit(new ActivityEvent(ActivityCategory.Security, "RateLimited", ActivityOutcome.Denied, "Account", key,
+                $"Too many tries for this account: more than {limit} in {minutes} minutes ({kind}).", UserName: key.Split(':').Last()));
+        }
     }
 
     private static string Norm(string? s) => (s ?? "").Trim().ToUpperInvariant();
@@ -142,6 +148,9 @@ public static class RateLimitingExtensions
                 if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
                     ctx.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
                 await ctx.HttpContext.Response.WriteAsJsonAsync(new { message = AccountRateLimitAttribute.Message }, ct);
+                // audit log (L3): one address sent too many requests to the public endpoints
+                ctx.HttpContext.Audit(new ActivityEvent(ActivityCategory.Security, "RateLimited", ActivityOutcome.Denied, "IpAddress",
+                    ctx.HttpContext.Connection.RemoteIpAddress?.ToString(), $"Too many requests from this address to {ctx.HttpContext.Request.Path.Value}."));
             };
             o.AddPolicy(PublicIp, http =>
             {

@@ -32,10 +32,16 @@ public class AdminPasswordService
     private readonly SecurityPolicyOptions _policy;
     private readonly TimeProvider _time;
     private readonly ILogger<AdminPasswordService> _log;
+    private readonly IActivityLog _activity;
 
     public AdminPasswordService(IDesktopDirectory desktop, IdpDbContext ctx, OtpService otp, IMessageSender sender, TokenService tokens,
-        IOptions<SecurityPolicyOptions> policy, TimeProvider time, ILogger<AdminPasswordService> log)
-    { _desktop = desktop; _ctx = ctx; _otp = otp; _sender = sender; _tokens = tokens; _policy = policy.Value; _time = time; _log = log; }
+        IOptions<SecurityPolicyOptions> policy, TimeProvider time, ILogger<AdminPasswordService> log, IActivityLog activity)
+    { _desktop = desktop; _ctx = ctx; _otp = otp; _sender = sender; _tokens = tokens; _policy = policy.Value; _time = time; _log = log; _activity = activity; }
+
+    // ---- audit log (L3): admin password changes and the forgot-password steps; never a password or a code -------------------------------------
+    private void Audit(string action, OpResult res, string? userName, string? company, string success) =>
+        _activity.Write(new ActivityEvent(ActivityCategory.Auth, action, res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, "AdminUser", userName,
+            res.Ok ? success : res.Error, userName, TokenService.Desktop, company));
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
     private static string MaskEmail(string email) { var at = email.IndexOf('@'); return at <= 0 ? "***" : email[..Math.Min(2, at)] + "***" + email[at..]; }
@@ -59,6 +65,13 @@ public class AdminPasswordService
     // ---- logged in: AdminPages/ChangePassword ------------------------------------------------------------------------------------------------
     public async Task<OpResult> ChangeAsync(string userName, string currentPassword, string newPassword, string confirm, CancellationToken ct = default)
     {
+        var res = await ChangeCoreAsync(userName, currentPassword, newPassword, confirm, ct);
+        Audit("PasswordChange", res, userName, null, "Password changed; every sign-in of the admin was ended.");
+        return res;
+    }
+
+    private async Task<OpResult> ChangeCoreAsync(string userName, string currentPassword, string newPassword, string confirm, CancellationToken ct)
+    {
         var user = await _desktop.GetUserAsync(userName, ct);
         if (user is null) return new OpResult(false, SessionInvalid);
 
@@ -78,6 +91,13 @@ public class AdminPasswordService
     /// </summary>
     public async Task<AdminForgotStartResult> ForgotStartAsync(string userName, CancellationToken ct = default)
     {
+        var res = await ForgotStartCoreAsync(userName, ct);
+        Audit("ForgotPasswordStart", res.Result, (userName ?? "").Trim(), null, "Forgot password started.");
+        return res;
+    }
+
+    private async Task<AdminForgotStartResult> ForgotStartCoreAsync(string userName, CancellationToken ct)
+    {
         var input = LegacyPassword.CheckScript(LegacyPassword.HtmlEncode(userName ?? ""));     // legacy: HtmlEncode, then the script-tag regex
         if (string.IsNullOrEmpty(input)) return new AdminForgotStartResult(new OpResult(false, EmptyUserName));
 
@@ -92,6 +112,15 @@ public class AdminPasswordService
 
     /// <summary>Step 2: the code goes to the e-mail / mobile stored in TT_USERS (never to an address sent by the client).</summary>
     public async Task<OpResult> ForgotSendAsync(Guid challengeId, string channel, CancellationToken ct = default)
+    {
+        var res = await ForgotSendCoreAsync(challengeId, channel, ct);
+        var who = await _otp.PeekAsync(challengeId, ct);
+        _activity.Write(new ActivityEvent(ActivityCategory.Auth, "OtpSend", res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, "AdminUser", who?.DesktopUser,
+            $"Forgot-password code by {channel}" + (res.Ok ? "." : ": " + res.Error), who?.DesktopUser, TokenService.Desktop));
+        return res;
+    }
+
+    private async Task<OpResult> ForgotSendCoreAsync(Guid challengeId, string channel, CancellationToken ct)
     {
         var ch = await _otp.GetActiveAsync(challengeId, OtpService.AdminForgot, ct);
         var user = ch?.DesktopUser is null ? null : await _desktop.GetUserAsync(ch.DesktopUser, ct);
@@ -121,7 +150,14 @@ public class AdminPasswordService
     public async Task<(OpResult Result, Guid? ResetRequestId)> ForgotVerifyAsync(Guid challengeId, string code, CancellationToken ct = default)
     {
         var (res, ch) = await _otp.VerifyChallengeAsync(challengeId, OtpService.AdminForgot, code, ct);
-        if (!res.Ok || ch?.DesktopUser is null) return (res, null);
+        if (!res.Ok || ch?.DesktopUser is null)
+        {
+            var who = await _otp.PeekAsync(challengeId, ct);
+            _activity.Write(new ActivityEvent(ActivityCategory.Auth, "OtpVerify", ActivityOutcome.Failure, "AdminUser", who?.DesktopUser,
+                "Forgot-password code: " + (res.Error ?? "no admin on the challenge"), who?.DesktopUser, TokenService.Desktop));
+            return (res, null);
+        }
+        Audit("OtpVerify", res, ch.DesktopUser, null, "Forgot-password code correct; the admin may set a new password.");
 
         var request = new AdminPasswordResetRequest { UserName = ch.DesktopUser, SessionId = Guid.NewGuid(), RequestDate = UtcNow };
         _ctx.AdminPasswordResetRequests.Add(request);
@@ -131,6 +167,14 @@ public class AdminPasswordService
 
     // ---- the reset link: admin/ChangePassword.aspx?ID= ---------------------------------------------------------------------------------------
     public async Task<OpResult> ResetAsync(Guid resetRequestId, string newPassword, string confirm, CancellationToken ct = default)
+    {
+        var res = await ResetCoreAsync(resetRequestId, newPassword, confirm, ct);
+        var who = await _ctx.AdminPasswordResetRequests.AsNoTracking().Where(r => r.SessionId == resetRequestId).Select(r => r.UserName).FirstOrDefaultAsync(ct);
+        Audit("PasswordReset", res, who, null, "New password set (forgot password); every sign-in of the admin was ended.");
+        return res;
+    }
+
+    private async Task<OpResult> ResetCoreAsync(Guid resetRequestId, string newPassword, string confirm, CancellationToken ct)
     {
         var req = await _ctx.AdminPasswordResetRequests.AsNoTracking().SingleOrDefaultAsync(r => r.SessionId == resetRequestId, ct);
         if (req is null) return new OpResult(false, AuthService.TokenInvalid);

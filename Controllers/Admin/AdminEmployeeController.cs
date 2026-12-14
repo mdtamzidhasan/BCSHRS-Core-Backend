@@ -34,7 +34,7 @@ public class AdminEmployeeController : ControllerBase, IActionFilter
     private string Domain => User.FindFirstValue("domain") ?? "";
 
     /// <summary>GetAllEmployee.</summary>
-    [HttpGet("employees"), HasPermission(WebEventValue.EmployeeBasicInfo, Operation.Read)]
+    [HttpGet("employees"), HasPermission(WebEventValue.EmployeeBasicInfo, Operation.Read), LogDataAccess]     // L7: the full employee list with personal data
     public async Task<IActionResult> Employees(CancellationToken ct) => Ok(await _emp.AllEmployeesAsync(Domain, Company, ct));
 
     /// <summary>GetJobSpaces(spaceType).</summary>
@@ -73,7 +73,7 @@ public class AdminEmployeeController : ControllerBase, IActionFilter
     /// sent, as the legacy page did). 200 { saved: true }; 400 { message: "Error: ..." } when the transaction failed (the legacy answered the text "True" / "Error: ...").
     /// Needs Create or Update of the EmployeeBasicInfo menu (the legacy page showed the Save button by these flags).
     /// </summary>
-    [HttpPost("employees"), HasPermission(WebEventValue.EmployeeBasicInfo, Operation.Save)]
+    [HttpPost("employees"), HasPermission(WebEventValue.EmployeeBasicInfo, Operation.Save), ActivityLogFields("EmployeeCompanyCode", "EmployeeCode", "EmployeeName")]
     public async Task<IActionResult> SaveEmployee(EmployeeBasicInfoModel employee, CancellationToken ct)
     {
         var result = await _save.SaveAsync(Domain, Company, User.FindFirstValue("name") ?? "", employee, ct);

@@ -1,3 +1,4 @@
+using BCSHRS.Data;
 using System.Text.RegularExpressions;
 using BCSHRS.Options;
 using BCSHRS.Security;
@@ -39,10 +40,15 @@ public class AdminAuthService
     private readonly OtpOptions _otpOptions;
     private readonly TimeProvider _time;
     private readonly ILogger<AdminAuthService> _log;
+    private readonly IActivityLog _activity;
 
     public AdminAuthService(IDesktopDirectory desktop, DesktopSessionService session, LegacySql sql, OtpService otp, IMessageSender sender, TokenService tokens,
-        IOptions<SecurityPolicyOptions> policy, IOptions<OtpOptions> otpOptions, TimeProvider time, ILogger<AdminAuthService> log)
-    { _desktop = desktop; _session = session; _sql = sql; _otp = otp; _sender = sender; _tokens = tokens; _policy = policy.Value; _otpOptions = otpOptions.Value; _time = time; _log = log; }
+        IOptions<SecurityPolicyOptions> policy, IOptions<OtpOptions> otpOptions, TimeProvider time, ILogger<AdminAuthService> log, IActivityLog activity)
+    { _desktop = desktop; _session = session; _sql = sql; _otp = otp; _sender = sender; _tokens = tokens; _policy = policy.Value; _otpOptions = otpOptions.Value; _time = time; _log = log; _activity = activity; }
+
+    // ---- audit log (L3): one row per sign-in step of an admin (TT_USERS); never the password or the code -------------------------------------
+    private void Audit(string action, string outcome, string? userName, string? company, string? details, string category = ActivityCategory.Auth) =>
+        _activity.Write(new ActivityEvent(category, action, outcome, "AdminUser", userName, details, userName, TokenService.Desktop, company));
 
     private DateTime LocalNow => _time.GetLocalNow().DateTime;
 
@@ -60,6 +66,22 @@ public class AdminAuthService
 
     // ---- login (Default.aspx.cs: LoginUser_Authenticate / LoginUser_LoginError / LoginUser_LoggedIn) -----------------------------------------
     public async Task<AdminLoginResult> LoginAsync(string companyCode, string userName, string password, string? ip, CancellationToken ct = default)
+    {
+        var res = await LoginCoreAsync(companyCode, userName, password, ip, ct);
+        var (user, company) = ((userName ?? "").Trim(), (companyCode ?? "").Trim());
+        switch (res.Status)
+        {
+            case LoginStatus.Authenticated: Audit("Login", ActivityOutcome.Success, res.Tokens?.User.UserName ?? user, company, _otpOptions.Enabled ? "Signed in (second sign-in of the day: no code)." : "Signed in without a code (Otp:Enabled = false)."); break;
+            case LoginStatus.OtpRequired: Audit("LoginPassword", ActivityOutcome.Success, user, company, "Password correct; a verification code is required (first sign-in of the day)."); break;
+            case LoginStatus.PasswordExpired: Audit("Login", ActivityOutcome.Denied, user, company, "Password expired: a new password must be set."); break;
+            case LoginStatus.NotApproved: Audit("Login", ActivityOutcome.Denied, user, company, "Account not approved."); break;
+            case LoginStatus.Locked: Audit("Login", ActivityOutcome.Denied, user, company, "Account locked."); break;
+            default: Audit("Login", ActivityOutcome.Failure, user, company, res.Message); break;    // the legacy message: wrong login, no role, invalid mobile, service period expired
+        }
+        return res;
+    }
+
+    private async Task<AdminLoginResult> LoginCoreAsync(string companyCode, string userName, string password, string? ip, CancellationToken ct)
     {
         companyCode ??= ""; userName ??= ""; password ??= "";
         var step = await AuthenticateAsync(companyCode, userName, password, ct);
@@ -159,6 +181,14 @@ public class AdminAuthService
     // ---- OTP (VerifyUser.aspx.cs) ----------------------------------------------------------------------------------------------------------
     public async Task<OpResult> SendOtpAsync(Guid challengeId, string channel, CancellationToken ct = default)
     {
+        var res = await SendOtpCoreAsync(challengeId, channel, ct);
+        var ch = await _otp.PeekAsync(challengeId, ct);
+        Audit("OtpSend", res.Ok ? ActivityOutcome.Success : ActivityOutcome.Failure, ch?.DesktopUser, ch?.DesktopCompany, $"Sign-in code by {channel}" + (res.Ok ? "." : ": " + res.Error));
+        return res;
+    }
+
+    private async Task<OpResult> SendOtpCoreAsync(Guid challengeId, string channel, CancellationToken ct)
+    {
         var ch = await _otp.GetActiveAsync(challengeId, OtpService.Admin, ct);
         if (ch?.DesktopUser is null) return new OpResult(false, OtpService.ExpiredMessage);
         var user = await _desktop.GetUserAsync(ch.DesktopUser, ct);
@@ -187,14 +217,24 @@ public class AdminAuthService
     public async Task<(OpResult Result, AdminTokenResult? Tokens)> VerifyOtpAsync(Guid challengeId, string code, string? ip, CancellationToken ct = default)
     {
         var (res, ch) = await _otp.VerifyChallengeAsync(challengeId, OtpService.Admin, code, ct);
-        if (!res.Ok || ch?.DesktopUser is null) return (res, null);
+        if (!res.Ok || ch?.DesktopUser is null)
+        {
+            var who = await _otp.PeekAsync(challengeId, ct);
+            Audit("OtpVerify", ActivityOutcome.Failure, who?.DesktopUser, who?.DesktopCompany, "Sign-in code: " + (res.Error ?? "no admin on the challenge"));
+            return (res, null);                                              // unchanged answer
+        }
 
         var p = await _session.ResolveAsync(ch.DesktopUser, ch.DesktopCompany ?? "", ct);
-        if (p is null) return (new OpResult(false, OtpService.ExpiredMessage), null);
+        if (p is null)
+        {
+            Audit("Login", ActivityOutcome.Denied, ch.DesktopUser, ch.DesktopCompany, "Right code, but the admin can no longer sign in (no role, locked or removed).");
+            return (new OpResult(false, OtpService.ExpiredMessage), null);
+        }
 
         // VerifyUser.aspx.cs after the right code: UpdateDesktopUserInfo(IsPasswordCorrect, UpdateLastLoginActivityDate)
         await _desktop.UpdateUserInfoAsync(p.UserName, true, true, _policy.MaxInvalidPasswordAttempts, _policy.PasswordAttemptWindowMinutes, LocalNow, HrpackDesktopDirectory.CurrentMacAddress(), ct);
         var pair = await _tokens.IssueDesktopAsync(p, ip, ct);
+        Audit("Login", ActivityOutcome.Success, p.UserName, p.CompanyCode, "Signed in with the verification code.");
         return (new OpResult(true), Result(pair, p));
     }
 
@@ -205,7 +245,10 @@ public class AdminAuthService
         return pair is null || p is null ? null : Result(pair, p);
     }
 
-    public Task LogoutAsync(string refreshToken, CancellationToken ct = default) => _tokens.RevokeAsync(refreshToken, ct);
+    public async Task LogoutAsync(string refreshToken, CancellationToken ct = default)
+    {
+        if (await _tokens.RevokeAsync(refreshToken, ct) is { } who) Audit("Logout", ActivityOutcome.Success, who.UserName, who.CompanyCode, "Signed out.");
+    }
 
     public async Task<AdminUserInfo?> MeAsync(string userName, string companyCode, CancellationToken ct = default)
     {
